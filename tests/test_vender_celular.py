@@ -83,3 +83,43 @@ def test_la_app_instalada_recibe_la_llave_al_abrir(celular):
     assert 'href="/celular.webmanifest"' in celular.get("/celular", params={"llave": "otra"}).text
     assert celular.get("/celular.webmanifest", params={"k": LLAVE}).json()["start_url"] == f"/celular?llave={LLAVE}"
     assert celular.get("/celular.webmanifest", params={"k": "otra"}).json()["start_url"] == "/celular"
+
+
+# ---------- Si la PC cambia de dirección, el celular la busca y le habla a la nueva ----------
+
+ORIGEN_VIEJO = "https://192.168.1.31:8443"  # donde estaba la PC cuando se agregó el icono
+
+
+def test_hola_confirma_que_es_su_pc_solo_con_la_llave(celular):
+    assert celular.get("/api/celular/hola").status_code == 401
+    assert celular.get("/api/celular/hola", headers={"X-Llave": "otra-llave-de-otra-tienda"}).status_code == 401
+    assert celular.get("/api/celular/hola", headers=H).json() == {"tienda": True, "ip": "192.168.1.50"}
+
+
+def test_la_app_guardada_con_la_direccion_vieja_puede_hablarle_a_la_nueva(celular, surtido):
+    # El navegador pregunta antes de mandar la llave a otra dirección.
+    r = celular.options("/api/celular/ventas", headers={
+        "Origin": ORIGEN_VIEJO, "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type, x-llave",
+        "Access-Control-Request-Private-Network": "true"})
+    assert r.status_code == 204
+    assert r.headers["access-control-allow-origin"] == ORIGEN_VIEJO
+    assert "X-Llave" in r.headers["access-control-allow-headers"]
+    assert r.headers["access-control-allow-private-network"] == "true"
+    # y ya con permiso, las ventas pasan igual
+    r = celular.post("/api/celular/ventas", json={"ventas": [_venta(surtido)]}, headers={**H, "Origin": ORIGEN_VIEJO})
+    assert r.json()["nuevas"] == 1
+    assert r.headers["access-control-allow-origin"] == ORIGEN_VIEJO
+    # la app misma (para actualizarse aunque su dirección ya no exista)
+    r = celular.get("/static/celular.js", headers={"Origin": ORIGEN_VIEJO})
+    assert r.headers["access-control-allow-origin"] == ORIGEN_VIEJO
+
+
+@pytest.mark.parametrize("origen", [
+    "https://ejemplo.com", "https://8.8.8.8:8443", "http://192.168.1.31:8000",
+    "https://192.168.1.31:9999", "https://192.168.1.31:8443.ejemplo.com", "null"])
+def test_otras_paginas_no_reciben_permiso(celular, origen):
+    r = celular.options("/api/celular/ventas", headers={"Origin": origen, "Access-Control-Request-Method": "POST"})
+    assert "access-control-allow-origin" not in r.headers
+    r = celular.get("/api/celular/hola", headers={**H, "Origin": origen})
+    assert "access-control-allow-origin" not in r.headers

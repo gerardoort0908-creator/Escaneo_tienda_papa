@@ -13,9 +13,23 @@ import logging
 import secrets
 import sys
 import threading
+import time
 import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
+
+def _salida_sin_consola() -> None:
+    """Con pythonw (ventana propia) no hay ventana negra: lo que se escribiría ahí va a un archivo."""
+    if sys.stdout is None or sys.stderr is None:
+        datos = Path(__file__).resolve().parent / "datos"
+        datos.mkdir(exist_ok=True)
+        archivo = open(datos / "consola.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+        sys.stdout = sys.stdout or archivo
+        sys.stderr = sys.stderr or archivo
+
+
+_salida_sin_consola()
 
 
 def _completar_dependencias() -> None:
@@ -35,7 +49,7 @@ _completar_dependencias()
 import uvicorn  # noqa: E402
 
 import tienda  # noqa: E402
-from app import ejemplo  # noqa: E402
+from app import ejemplo, ventana  # noqa: E402
 from app.certificados import preparar_certificados  # noqa: E402
 from app.main import Configuracion, crear_app  # noqa: E402
 from app.puertos import liberar  # noqa: E402
@@ -44,6 +58,7 @@ from app.red import ip_en_la_red  # noqa: E402
 
 CARPETA = Path(__file__).resolve().parent
 DATOS = CARPETA / "datos"
+PERFIL_VENTANA = DATOS / "ventana"
 
 
 def leer_o_crear_llave(ruta: Path) -> str:
@@ -66,7 +81,7 @@ def configurar_registro() -> None:
     registro.addHandler(archivo)
 
 
-async def servir(config: Configuracion, bd: BaseDatos) -> None:
+def servidores(config: Configuracion, bd: BaseDatos) -> list[uvicorn.Server]:
     app = crear_app(config, bd)
     assert config.certificados is not None
     http = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=config.puerto_http, log_level="warning",
@@ -79,7 +94,53 @@ async def servir(config: Configuracion, bd: BaseDatos) -> None:
             ssl_keyfile=str(config.certificados.servidor_llave),
         )
     )
-    await asyncio.gather(http.serve(), https.serve())
+    return [http, https]
+
+
+async def servir(lista: list[uvicorn.Server]) -> None:
+    await asyncio.gather(*(s.serve() for s in lista))
+
+
+def responde(url: str, espera_s: float = 0.0) -> bool:
+    """¿Contesta la tienda en esa dirección? Reintenta hasta espera_s segundos."""
+    import urllib.request
+
+    limite = time.monotonic() + espera_s
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as r:
+                return r.status == 200
+        except OSError:
+            if time.monotonic() >= limite:
+                return False
+            time.sleep(0.3)
+
+
+def en_ventana(lista: list[uvicorn.Server], url: str) -> None:
+    """La tienda vive mientras su ventana esté abierta; al cerrarla se apaga."""
+    errores: list[BaseException] = []
+
+    def correr() -> None:
+        try:
+            asyncio.run(servir(lista))
+        except BaseException as e:  # noqa: BLE001 — se avisa abajo
+            errores.append(e)
+
+    hilo = threading.Thread(target=correr, name="servidor", daemon=True)
+    hilo.start()
+    if not responde(url, espera_s=30) or errores:
+        ventana.avisar("No se pudo arrancar la tienda: otra ventana o programa está usando la puerta 8000 u 8443.\n\n"
+                       "Cierra las otras ventanas del programa (o reinicia la computadora) y vuelve a intentar.")
+        sys.exit(1)
+    proceso = ventana.abrir(url, PERFIL_VENTANA)
+    if proceso is None:  # sin Edge/Chrome: se abrió el navegador normal y la tienda sigue como antes
+        hilo.join()
+        return
+    ventana.esperar_cierre(proceso, PERFIL_VENTANA)
+    print("  Se cerró la ventana: apagando la tienda.")
+    for s in lista:
+        s.should_exit = True
+    hilo.join(timeout=10)
 
 
 def main() -> None:
@@ -88,10 +149,17 @@ def main() -> None:
     parser.add_argument("--sin-navegador", action="store_true", help="No abrir la pantalla al arrancar")
     parser.add_argument("--ejemplo", action="store_true",
                         help="Probar con productos de ejemplo (se guarda aparte, en datos/ejemplo)")
+    parser.add_argument("--ventana", action="store_true",
+                        help="Abrir en su propia ventana (sin ventana negra); al cerrarla se apaga la tienda")
     args = parser.parse_args()
 
+    if args.ventana and responde("http://127.0.0.1:8000/vender"):
+        ventana.abrir("http://localhost:8000/vender", PERFIL_VENTANA)  # ya estaba prendida: solo mostrarla
+        return
     problema = liberar([8000, 8443])
     if problema:
+        if args.ventana:
+            ventana.avisar(f"No se pudo arrancar la tienda.\n\n{problema}")
         print(f"\n  No se pudo arrancar. {problema}\n")
         sys.exit(1)
     configurar_registro()
@@ -111,12 +179,17 @@ def main() -> None:
     print(f"  Dirección para el celular:  https://{ip}:{config.puerto_https}/celular")
     if ip == "127.0.0.1":
         print("  OJO: esta computadora no parece estar en un WiFi; el celular no la va a encontrar.")
+    lista = servidores(config, bd)
+    if args.ventana:
+        print("  En su propia ventana: al cerrarla se apaga la tienda.\n")
+        en_ventana(lista, f"http://localhost:{config.puerto_http}/vender")
+        return
     print("  Para apagarlo cierra esta ventana o presiona Ctrl+C.")
     print()
     if not args.sin_navegador:
         threading.Timer(1.5, webbrowser.open, args=(f"http://localhost:{config.puerto_http}/vender",)).start()
     try:
-        asyncio.run(servir(config, bd))
+        asyncio.run(servir(lista))
     except KeyboardInterrupt:
         pass
     except (OSError, SystemExit):

@@ -44,7 +44,7 @@ class Paquete(BaseModel):
 
 
 def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Request], None],
-                avisar: Callable[[dict], Awaitable[None]]) -> APIRouter:
+                avisar: Callable[[dict], Awaitable[None]], *, ip: str = "") -> APIRouter:
     rutas = APIRouter()
 
     # ---- lo que abre el celular (se guarda en el celular para funcionar sin la compu)
@@ -82,6 +82,13 @@ def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Reques
             "icons": [{"src": "/static/celular-icono.png", "sizes": "512x512", "type": "image/png"}],
         }
         return Response(json.dumps(datos), media_type="application/manifest+json")
+
+    @rutas.get("/api/celular/hola")
+    def hola(request: Request):
+        # Cuando la PC cambia de dirección, el celular prueba en el WiFi hasta que una le
+        # contesta aquí con su misma llave: así sabe que es su PC y no otro aparato.
+        exigir_llave(request)
+        return {"tienda": True, "ip": ip}
 
     if bd is None:
         return rutas

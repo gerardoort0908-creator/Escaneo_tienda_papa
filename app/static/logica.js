@@ -133,8 +133,74 @@
     return dias.reverse();
   }
 
+  // ---------- Encontrar la PC aunque cambie de dirección ----------
+
+  const IP4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+  /** True si es una IP de WiFi casero: 192.168.x.x, 10.x.x.x o 172.16–31.x.x. */
+  function esIpLocal(ip) {
+    const m = IP4.exec(String(ip || ""));
+    if (!m) return false;
+    const [a, b, c, d] = m.slice(1).map(Number);
+    if ([a, b, c, d].some((n) => n > 255)) return false;
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  }
+
+  /**
+   * En qué orden buscar la PC: primero donde ya ha estado, luego las vecinas de la última
+   * (.229 → .230, .228, .231…), porque el módem suele dar números cercanos. Nunca .0 ni .255.
+   */
+  function lugaresParaBuscar(conocidas) {
+    const vistas = new Set();
+    const orden = [];
+    const poner = (ip) => { if (esIpLocal(ip) && !vistas.has(ip)) { vistas.add(ip); orden.push(ip); } };
+    const locales = (conocidas || []).filter(esIpLocal);
+    locales.forEach(poner);
+    const redes = [];
+    for (const ip of locales) {
+      const red = ip.slice(0, ip.lastIndexOf(".") + 1);
+      if (!redes.some((r) => r.red === red)) redes.push({ red, centro: Number(ip.slice(red.length)) });
+    }
+    for (const { red, centro } of redes) {
+      for (let paso = 1; paso < 255; paso++) {
+        for (const n of [centro + paso, centro - paso]) if (n >= 1 && n <= 254) poner(red + n);
+      }
+    }
+    return orden;
+  }
+
+  /**
+   * Prueba lugares de `aLaVez` en `aLaVez` y regresa el primero donde `probar` dice que sí
+   * (o null). En cuanto la encuentra deja de lanzar pruebas nuevas.
+   */
+  async function buscarPrimero(lugares, probar, aLaVez) {
+    let siguiente = 0;
+    let hallado = null;
+    async function trabajador() {
+      while (hallado === null && siguiente < lugares.length) {
+        const lugar = lugares[siguiente++];
+        let si = false;
+        try { si = await probar(lugar); } catch (_) { si = false; }
+        if (si && hallado === null) hallado = lugar;
+      }
+    }
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(aLaVez, lugares.length)) }, trabajador));
+    return hallado;
+  }
+
+  /** Cuánto esperar para volver a buscar la PC si no apareció: 20 s, 40 s, 80 s… hasta 2 min. */
+  function esperaBusqueda(intento) {
+    return Math.min(120000, 20000 * 2 ** Math.max(0, intento));
+  }
+
+  /** Recuerda las últimas direcciones de la PC, la más nueva primero. */
+  function recordarIp(conocidas, ip, cuantas) {
+    if (!esIpLocal(ip)) return conocidas || [];
+    return [ip, ...(conocidas || []).filter((x) => x !== ip)].slice(0, cuantas || 5);
+  }
+
   const api = { crearFiltroRepetidos, crearConfirmador, esperaReintento, nuevoId, resumen, normalizarCodigo,
-    hora12, renglonesTexto, diaTexto, ventasPorDia };
+    hora12, renglonesTexto, diaTexto, ventasPorDia, esIpLocal, lugaresParaBuscar, buscarPrimero,
+    esperaBusqueda, recordarIp };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Logica = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

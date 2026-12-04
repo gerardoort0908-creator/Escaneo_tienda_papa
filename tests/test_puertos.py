@@ -46,3 +46,10 @@ def test_copia_vieja_del_programa_se_cierra():
         assert viejo.wait(timeout=5) is not None
     finally:
         viejo.kill()
+
+
+def test_salida_con_acentos_que_no_son_utf8_no_truena():
+    """netstat en español (Windows) escribe "Dirección" en cp850; antes eso tumbaba el arranque."""
+    salida = puertos._salida([sys.executable, "-c",
+                              "import sys; sys.stdout.buffer.write(b'Direcci\\xa2n local  LISTENING\\n')"])
+    assert "LISTENING" in salida

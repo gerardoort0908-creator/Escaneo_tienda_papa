@@ -30,8 +30,13 @@ def libre(puerto: int) -> bool:
 
 def _salida(comando: list[str]) -> str:
     try:
-        return subprocess.run(comando, capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
+        # netstat y powershell de Windows en español escriben en la página de códigos OEM
+        # ("Dirección" con 0xa2), no en UTF-8: leerlos así y nunca tronar por un acento.
+        codificacion = "oem" if sys.platform == "win32" else None
+        salida = subprocess.run(comando, capture_output=True, text=True, timeout=10,
+                                encoding=codificacion, errors="replace").stdout
+        return salida or ""
+    except (OSError, subprocess.SubprocessError, LookupError):
         return ""
 
 

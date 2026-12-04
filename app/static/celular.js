@@ -208,24 +208,84 @@
 
   // ---------- Hablar con la PC ----------
   let llave = null;
+  // Dónde contesta la PC. Vacío = la dirección con la que se abrió la app (la del QR).
+  // Si el módem le da otro número a la PC, aquí queda el nuevo y el icono sigue sirviendo.
+  let base = "";
+  let conocidas = []; // últimas direcciones donde ha estado la PC
   async function pedir(url, opciones) {
     const control = new AbortController();
     const t = setTimeout(() => control.abort(), 3500); // si la PC está apagada no esperamos de más
     try {
-      const r = await fetch(url, { ...opciones, signal: control.signal, cache: "no-store",
+      const r = await fetch(base + url, { ...opciones, signal: control.signal, cache: "no-store",
         headers: { "Content-Type": "application/json", "X-Llave": llave, ...(opciones && opciones.headers) } });
       if (!r.ok) throw new Error("HTTP " + r.status);
       return await r.json();
     } finally { clearTimeout(t); }
   }
 
+  // ---------- Si la PC cambió de dirección, buscarla en el WiFi ----------
+  const puerto = location.port || "443";
+  const direccion = (ip) => "https://" + ip + ":" + puerto;
+  /** True si en esa IP está nuestra PC: contesta con la misma llave del QR. */
+  async function esNuestraPc(ip) {
+    const control = new AbortController();
+    const t = setTimeout(() => control.abort(), 2500);
+    try {
+      const r = await fetch(direccion(ip) + "/api/celular/hola", { signal: control.signal, cache: "no-store",
+        headers: { "X-Llave": llave } });
+      return r.ok && (await r.json()).tienda === true;
+    } finally { clearTimeout(t); }
+  }
+  function avisarAlTrabajador() {
+    const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (sw) sw.postMessage({ tipo: "pc", base });
+  }
+  async function usarPc(ip) {
+    base = direccion(ip) === location.origin ? "" : direccion(ip);
+    conocidas = L.recordarIp(conocidas, ip);
+    await guardarDato("pc-base", base);
+    await guardarDato("pc-ips", conocidas);
+    $("liga-sello").href = "http://" + ip + ":8000/sello";
+    avisarAlTrabajador();
+  }
+
+  let buscando = false, busquedas = 0, proximaBusqueda = 0;
+  const MSJ_BUSCANDO = "La PC pudo cambiar de dirección en el WiFi. La estoy buscando; mientras, puedes seguir vendiendo.";
+  async function buscarPc() {
+    if (buscando || !llave || Date.now() < proximaBusqueda) return;
+    buscando = true;
+    estado("Buscando la PC…", "espera", MSJ_BUSCANDO);
+    try {
+      const lugares = L.lugaresParaBuscar([...conocidas, location.hostname]);
+      const hallada = await L.buscarPrimero(lugares, esNuestraPc, 24);
+      if (hallada) {
+        const cambio = direccion(hallada) !== (base || location.origin);
+        await usarPc(hallada);
+        busquedas = 0;
+        if (cambio) toast("Encontré la PC");
+        pcViva = false; // el latido la marca viva y pasa lo pendiente
+      } else {
+        proximaBusqueda = Date.now() + L.esperaBusqueda(busquedas++);
+      }
+    } finally {
+      buscando = false;
+    }
+    sincronizar();
+  }
+
   // Cada 2 s: la PC sabe que hay un celular ("Celular listo") y aquí sabemos si la PC está prendida.
-  let pcViva = false;
+  let pcViva = false, fallos = 0;
   async function latido() {
     if (llave && !document.hidden) {
       let viva = false;
-      try { await pedir("/api/hora"); viva = true; } catch (_) { /* apagada o fuera del WiFi */ }
-      if (viva && !pcViva) sincronizar();
+      try { await pedir("/api/hora"); viva = true; } catch (_) { /* apagada, fuera del WiFi o cambió de dirección */ }
+      fallos = viva ? 0 : fallos + 1;
+      if (fallos >= 2) buscarPc();
+      if (viva && !pcViva) {
+        sincronizar();
+        conocidas = L.recordarIp(conocidas, base ? new URL(base).hostname : location.hostname);
+        guardarDato("pc-ips", conocidas).catch(() => {});
+      }
       pcViva = viva;
       $("modo").classList.toggle("oculto", !viva);
       if (!viva && modoPc) ponerModo(false);
@@ -262,9 +322,11 @@
       else estado("PC conectada", "ok");
     } catch (_) {
       const n = pendientes.length;
-      if (n) estado("Sin PC · " + n + " por pasar", "espera",
+      if (buscando) estado("Buscando la PC…", "espera", MSJ_BUSCANDO);
+      else if (n) estado("Sin PC · " + n + " por pasar", "espera",
         (n === 1 ? "La venta está guardada aquí y pasa sola" : "Las ventas están guardadas aquí y pasan solas") + " cuando prendas la PC.");
       else estado("Sin PC", "espera", "Puedes seguir vendiendo: todo se guarda aquí y pasa solo a la PC.");
+      if (!buscando && busquedas) $("estado-sub").textContent += " Si la PC está prendida, revisa que el celular esté en el mismo WiFi.";
     } finally {
       enviando = false;
     }
@@ -447,7 +509,9 @@
     $("h-borrar").onclick = () => { if (cobro) { cobro.recibido = 0; pintarCobro(); } };
     $("pasaron").onclick = () => $("pasaron").classList.add("oculto");
     $("limpiar").onclick = () => { cuenta.clear(); pintarProductos(); };
-    $("liga-sello").href = "http://" + location.hostname + ":8000/sello";
+    base = (await leerDato("pc-base")) || "";
+    conocidas = (await leerDato("pc-ips")) || [];
+    $("liga-sello").href = "http://" + (base ? new URL(base).hostname : location.hostname) + ":8000/sello";
     llave = await prepararLlave();
     $("sin-llave").classList.toggle("oculto", !!llave);
     productos = (await leerDato("productos")) || [];
@@ -457,6 +521,7 @@
     if ("serviceWorker" in navigator) {
       try {
         await navigator.serviceWorker.register("/celular-sw.js", { scope: "/" });
+        navigator.serviceWorker.ready.then(avisarAlTrabajador);
       } catch (_) {
         $("sin-guardar").classList.remove("oculto"); // casi siempre: el celular aún no confía en el sello
       }
@@ -476,7 +541,11 @@
     setInterval(sincronizar, 5000);
     latido();
     addEventListener("online", sincronizar);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) sincronizar(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      proximaBusqueda = 0; // al volver a la app, si no hay PC, se busca de una vez
+      sincronizar();
+    });
   }
   iniciar();
 })();

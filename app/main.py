@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +21,7 @@ from tienda.nucleo.errores import ErrorTienda
 from .certificados import RutasCertificados, sello_en_der
 from .codigos import CodigoInvalido, normalizar
 from .escaneos import Escaneo, Pantallas, RegistroEscaneos, ahora_ms, mensaje_de, registro
+from .red import es_ip_local
 from . import fiado_caja, inventario, reportes_rutas, vender_celular
 from .vender import Celular, crear_rutas, error_de_tienda, producto_json
 
@@ -65,6 +67,32 @@ def _es_local(host: str | None) -> bool:
     return host in LOCALES
 
 
+def origen_de_la_tienda(origen: str | None, puerto_https: int) -> bool:
+    """True si quien pregunta es la app del celular guardada con otra dirección de esta PC.
+
+    El icono del celular se queda con la dirección que tenía la PC al escanear el QR
+    (por ejemplo https://192.168.100.229:8443). Si el módem le da otro número a la PC,
+    la app la busca y le habla a la dirección nueva: el navegador solo lo permite si
+    la PC contesta que esa dirección vieja también es de la tienda. Solo aceptamos
+    direcciones del WiFi casero con la puerta segura; los datos además piden la llave.
+    """
+    if not origen:
+        return False
+    m = re.fullmatch(r"https://([0-9.]+):(\d{1,5})", origen)
+    return bool(m) and int(m.group(2)) == puerto_https and es_ip_local(m.group(1))
+
+
+def _permisos_otra_direccion(origen: str) -> dict[str, str]:
+    return {
+        "Access-Control-Allow-Origin": origen,
+        "Access-Control-Allow-Methods": "GET, POST",
+        "Access-Control-Allow-Headers": "Content-Type, X-Llave",
+        "Access-Control-Allow-Private-Network": "true",  # Chrome lo pide entre equipos del WiFi
+        "Access-Control-Max-Age": "600",
+        "Vary": "Origin",
+    }
+
+
 def _exigir_local(request: Request) -> None:
     if not _es_local(request.client.host if request.client else None):
         raise HTTPException(status_code=403, detail="Solo desde la computadora de la tienda")
@@ -84,8 +112,14 @@ def crear_app(config: Configuracion, bd: BaseDatos | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def sin_cache(request: Request, call_next):
+        origen = request.headers.get("origin")
+        de_la_tienda = origen_de_la_tienda(origen, config.puerto_https)
+        if request.method == "OPTIONS" and de_la_tienda and "access-control-request-method" in request.headers:
+            return Response(status_code=204, headers=_permisos_otra_direccion(origen))
         respuesta = await call_next(request)
         respuesta.headers["Cache-Control"] = "no-store"
+        if de_la_tienda:
+            respuesta.headers.update(_permisos_otra_direccion(origen))
         return respuesta
 
     app.mount("/static", StaticFiles(directory=ESTATICOS), name="static")
@@ -222,7 +256,7 @@ def crear_app(config: Configuracion, bd: BaseDatos | None = None) -> FastAPI:
             estado.pantallas.desconectar(ws)
 
     app.include_router(vender_celular.crear_rutas(
-        bd, config.llave, lambda r: _exigir_llave(r, estado), estado.pantallas.avisar))
+        bd, config.llave, lambda r: _exigir_llave(r, estado), estado.pantallas.avisar, ip=config.ip))
     if bd is not None:
         app.add_exception_handler(ErrorTienda, error_de_tienda)
         app.include_router(crear_rutas(bd, _exigir_local, estado.celular, ejemplo=config.ejemplo))
