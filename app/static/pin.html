@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PIN del dueño</title>
+<link rel="stylesheet" href="/static/base.css">
+<style>
+  .pin-pagina { position: fixed; inset: 0; display: grid; place-items: center; }
+  .pin-pagina .pin-panel a { color: var(--tx2); font-size: 1.2rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="pin-pagina">
+    <form class="glass pin-panel" id="forma" role="dialog" aria-label="PIN del dueño">
+      <p class="pin-titulo">Esta pantalla es del dueño. Escribe el PIN.</p>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" autofocus>
+      <p class="pin-error" id="error" aria-live="polite"></p>
+      <div class="pin-botones"><a class="mini" href="/vender">Regresar a Vender</a><button class="mini pin-ok">Entrar</button></div>
+    </form>
+  </main>
+</div>
+<script>
+  document.getElementById("forma").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await fetch("/api/ajustes/pin/entrar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: document.getElementById("pin").value }) }).catch(() => null);
+    if (r && r.ok) { location.reload(); return; }
+    const d = r ? await r.json().catch(() => ({})) : {};
+    document.getElementById("error").textContent = d.detail || "No se pudo revisar el PIN.";
+    document.getElementById("pin").select();
+  };
+</script>
+</body>
+</html>

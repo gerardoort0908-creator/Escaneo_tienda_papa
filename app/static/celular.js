@@ -294,6 +294,7 @@
   }
 
   let enviando = false;
+  let licencia = null;
   async function sincronizar() {
     if (enviando) return;
     const pendientes = (await todasLasVentas()).filter((v) => !v.pasada);
@@ -303,6 +304,8 @@
       const datos = await pedir("/api/celular/productos");
       productos = datos.productos;
       await guardarDato("productos", productos);
+      licencia = datos.licencia || licencia;
+      await guardarDato("licencia", licencia);
       await pasarPedidos();
       if (!document.querySelector("#hoja:not(.oculto)")) pintarProductos();
       if (pendientes.length) {
@@ -528,7 +531,11 @@
 
   // ---------- Arranque ----------
   async function iniciar() {
-    $("cobrar").onclick = () => { cerrarCamara(); abrirCobro(); };
+    $("cobrar").onclick = () => {
+      // Terminó la prueba en la PC: no se cobran ventas nuevas (las ya hechas sí se pasan).
+      if (licencia && licencia.puede_vender === false) { toast(licencia.aviso || "Falta la licencia del programa."); return; }
+      cerrarCamara(); abrirCobro();
+    };
     $("escanear").onclick = abrirCamara;
     $("p-vender").onclick = () => verSeccion(false);
     $("p-ventas").onclick = () => verSeccion(true);
@@ -562,6 +569,7 @@
     llave = await prepararLlave();
     $("sin-llave").classList.toggle("oculto", !!llave);
     productos = (await leerDato("productos")) || [];
+    licencia = (await leerDato("licencia")) || null;
     pintarProductos();
     await pintarHistorial();
 

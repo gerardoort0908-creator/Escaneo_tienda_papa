@@ -35,12 +35,16 @@
       <a class="nombre-negocio" href="/bienvenida" title="Cambiar el nombre o los datos del negocio" data-negocio></a>
     </span>
     <span class="aviso-ejemplo" id="aviso-ejemplo" hidden>Modo de práctica: nada de esto es real</span>
+    <a class="aviso-barra" id="aviso-barra" href="/ajustes" hidden></a>
     <span class="r">
       <button class="cel" id="cel" data-on="false" title="Conectar el celular">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path class="ck" d="m9 12 2.2 2.2L15.5 10"/><path class="qr" d="M9.5 9.5h2v2h-2zM12.5 12.5h2v2h-2z"/></svg>
         <span id="cel-txt">Conectar celular</span>
       </button>
       <span id="reloj" class="reloj"></span>
+      <a class="engrane" href="/ajustes" title="Ajustes: respaldos, celulares, PIN y licencia" aria-label="Ajustes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+      </a>
     </span>
   </header>`;
 
@@ -182,7 +186,36 @@
     } catch (_) { /* sin sonido no pasa nada */ }
   }
 
-  async function api(ruta, datos) {
+  // PIN del dueño: una ventanita que regresa true si lo escribió bien.
+  function pedirPin(motivo) {
+    return new Promise((listo) => {
+      const capa = el("div", "capa pin-capa");
+      capa.innerHTML = `<form class="panel glass pin-panel" role="dialog" aria-label="PIN del dueño">
+        <p class="pin-titulo"></p>
+        <input type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN">
+        <p class="pin-error" aria-live="polite"></p>
+        <div class="pin-botones"><button type="button" class="mini">Cancelar</button><button class="mini pin-ok">Entrar</button></div>
+      </form>`;
+      capa.querySelector(".pin-titulo").textContent = motivo || "Esto lo autoriza el dueño: escribe el PIN.";
+      const entrada = capa.querySelector("input");
+      const cerrar = (ok) => { capa.remove(); listo(ok); };
+      capa.querySelector("button[type=button]").onclick = () => cerrar(false);
+      capa.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); cerrar(false); } });
+      capa.querySelector("form").onsubmit = async (e) => {
+        e.preventDefault();
+        const r = await fetch("/api/ajustes/pin/entrar", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin: entrada.value }) }).catch(() => null);
+        if (r && r.ok) { cerrar(true); return; }
+        const cuerpo = r ? await r.json().catch(() => ({})) : {};
+        capa.querySelector(".pin-error").textContent = cuerpo.detail || "No se pudo revisar el PIN.";
+        entrada.select();
+      };
+      document.body.appendChild(capa);
+      entrada.focus();
+    });
+  }
+
+  async function api(ruta, datos, otraVez) {
     const opciones = datos === undefined ? {} : {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos),
     };
@@ -196,6 +229,7 @@
       throw error;
     }
     const cuerpo = await r.json().catch(() => ({}));
+    if (r.status === 401 && cuerpo.pin && !otraVez && await pedirPin(cuerpo.detail)) return api(ruta, datos, true);
     if (!r.ok) {
       const detalle = typeof cuerpo.detail === "string" ? cuerpo.detail
         : r.status >= 500 ? "Algo falló al guardar. Intenta otra vez; si se repite, cierra y vuelve a abrir el programa."
@@ -542,6 +576,18 @@
    *   escribirBusca()— true si teclear una letra debe abrir la búsqueda
    *   antesDeBuscar(), antesDeSalir() → texto si no se puede salir todavía
    */
+  // Licencia, respaldo fuera de la PC, disco: el más importante, arriba (toca para ir a Ajustes).
+  async function revisarAvisos() {
+    const d = await fetch("/api/ajustes/avisos").then((r) => r.json()).catch(() => null);
+    const barra = $("aviso-barra");
+    const primero = d && d.avisos && d.avisos[0];
+    barra.hidden = !primero;
+    if (!primero) return;
+    barra.textContent = primero.texto;
+    barra.title = d.avisos.map((a) => a.texto).join("\n");
+    barra.classList.toggle("grave", !!primero.grave);
+  }
+
   function montar(opciones) {
     config = opciones;
     const app = $("app");
@@ -617,11 +663,13 @@
     setInterval(reloj, 10000);
     revisarEstado();
     setInterval(revisarEstado, 2000);
+    revisarAvisos();
+    setInterval(revisarAvisos, 5 * 60 * 1000);
     escuchar(0);
   }
 
   window.Tienda = {
-    montar, anotarPedido, el, numHTML, tile, precioTexto, existenciaTexto, aviso, bip, api, nuevoId,
+    montar, anotarPedido, pedirPin, el, numHTML, tile, precioTexto, existenciaTexto, aviso, bip, api, nuevoId,
     abrirBusqueda, porCodigo, abrirAlta, abrirClientes, capaAbierta, cerrarCapa,
   };
 })();

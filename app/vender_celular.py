@@ -48,13 +48,14 @@ class Paquete(BaseModel):
 DE_A = 100  # ventas por transacción: rápido (un solo guardado en disco) sin detener la caja mucho rato
 
 
-def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Request], None],
-                avisar: Callable[[dict], Awaitable[None]], *, ip: str = "") -> APIRouter:
+def crear_rutas(bd: BaseDatos | None, llave: Callable[[], str], exigir_llave: Callable[[Request], None],
+                avisar: Callable[[dict], Awaitable[None]], *, ip: str = "",
+                licencia: Callable[[], dict] | None = None) -> APIRouter:
     rutas = APIRouter()
 
     # ---- lo que abre el celular (se guarda en el celular para funcionar sin la compu)
     def _es_la_llave(k: str) -> bool:
-        return bool(k) and secrets.compare_digest(k.encode(), llave.encode())
+        return bool(k) and secrets.compare_digest(k.encode(), llave().encode())
 
     @rutas.get("/celular", include_in_schema=False)
     def pagina(llave_dada: str = Query("", alias="llave", max_length=200)):
@@ -62,7 +63,7 @@ def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Reques
         # que el icono de inicio la guarde (la app instalada no comparte memoria con Safari).
         html = (ESTATICOS / "celular.html").read_text(encoding="utf-8")
         if _es_la_llave(llave_dada):
-            html = html.replace('href="/celular.webmanifest"', f'href="/celular.webmanifest?k={llave}"')
+            html = html.replace('href="/celular.webmanifest"', f'href="/celular.webmanifest?k={llave()}"')
         return HTMLResponse(html)
 
     @rutas.get("/prueba", include_in_schema=False)
@@ -80,7 +81,7 @@ def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Reques
     @rutas.get("/celular.webmanifest", include_in_schema=False)
     def manifiesto(k: str = ""):
         # La app instalada en el iPhone no comparte memoria con Safari: le pasamos la llave al abrir.
-        inicio = "/celular" + (f"?llave={llave}" if _es_la_llave(k) else "")
+        inicio = "/celular" + (f"?llave={llave()}" if _es_la_llave(k) else "")
         datos = {
             "name": "Tienda", "short_name": "Tienda", "lang": "es", "display": "standalone",
             "start_url": inicio, "scope": "/", "background_color": "#0A0A0B", "theme_color": "#0A0A0B",
@@ -104,7 +105,9 @@ def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Reques
         exigir_llave(request)
         return {"productos": [{"id": p.id, "nombre": p.nombre, "unidad": p.unidad, "precio": p.precio_venta,
                                "codigo": p.codigo}
-                              for p in productos.buscar(bd, limite=100_000)]}
+                              for p in productos.buscar(bd, limite=100_000)],
+                # Si terminó la prueba, el celular deja de cobrar ventas nuevas (las ya hechas sí se reciben).
+                "licencia": licencia() if licencia else {"puede_vender": True, "aviso": None}}
 
     @rutas.post("/api/celular/ventas")
     async def recibir(paquete: Paquete, request: Request):

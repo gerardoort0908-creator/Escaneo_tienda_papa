@@ -104,6 +104,9 @@ def vigilar(bd: BaseDatos, carpeta: Path, cada_s: float = 1800) -> threading.Eve
                 respaldos_al_dia(bd, carpeta)
             except Exception:  # queda en respaldos.log; se reintenta en la siguiente vuelta
                 pass
+            from . import respaldo_externo  # aquí adentro: respaldo_externo usa este módulo
+
+            respaldo_externo.copiar(carpeta.parent)  # nunca lanza error; si falla, lo deja anotado
 
     threading.Thread(target=revisar, name="respaldos", daemon=True).start()
     return alto

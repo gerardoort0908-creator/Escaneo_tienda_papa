@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ajustes</title>
+<link rel="stylesheet" href="/static/base.css">
+<link rel="stylesheet" href="/static/ajustes.css">
+<script src="/negocio.js"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <main class="ajustes" id="ajustes">
+    <h1>Ajustes</h1>
+
+    <section class="tarjeta glass" aria-labelledby="t-respaldo">
+      <h2 id="t-respaldo">Respaldo fuera de la computadora</h2>
+      <p class="explica">Cada día se guarda una copia de todo en esta computadora. Si se descompone o se la roban, esas copias se pierden con ella. Elige una memoria USB (que se quede puesta) o una carpeta de Google Drive, OneDrive o Dropbox, y la copia se guardará ahí también, sola.</p>
+      <p class="estado" id="r-estado"></p>
+      <div class="sugerencias" id="r-sugerencias"></div>
+      <form class="fila" id="r-forma">
+        <label class="campo crece"><span>Carpeta</span><input id="r-ruta" autocomplete="off" spellcheck="false" placeholder="Por ejemplo E:\ o C:\Users\...\OneDrive"></label>
+        <button class="boton">Guardar aquí</button>
+      </form>
+      <div class="fila">
+        <button class="boton suave" id="r-ahora" type="button">Copiar ahora</button>
+        <button class="boton suave" id="r-quitar" type="button">Ya no copiar fuera</button>
+      </div>
+    </section>
+
+    <section class="tarjeta glass" aria-labelledby="t-cel">
+      <h2 id="t-cel">Celulares conectados</h2>
+      <p class="explica">Si se pierde o se roban un celular que estaba conectado, desconecta todos. Después vuelve a conectar los que sí son de la tienda con el código QR de «Conectar celular». Las ventas que ya estaban guardadas no se pierden.</p>
+      <button class="boton peligro" id="c-desconectar" type="button">Desconectar todos los celulares</button>
+    </section>
+
+    <section class="tarjeta glass" aria-labelledby="t-pin">
+      <h2 id="t-pin">PIN del dueño</h2>
+      <p class="explica">Con PIN, quien atiende puede vender, cobrar, dar crédito, recibir mercancía y cerrar la caja, pero para ver Reportes y Productos, cambiar precios, cancelar una venta o entrar aquí se pide el PIN. Guárdalo bien: si se olvida, hay que pedir ayuda a quien instaló el programa.</p>
+      <p class="estado" id="p-estado"></p>
+      <form class="fila" id="p-forma">
+        <label class="campo"><span id="p-lbl">PIN nuevo (4 a 8 números)</span><input id="p-nuevo" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+        <label class="campo"><span>Repítelo</span><input id="p-otra" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+        <button class="boton">Guardar PIN</button>
+      </form>
+      <div class="fila" id="p-acciones" hidden>
+        <button class="boton suave" id="p-quitar" type="button">Quitar el PIN</button>
+        <button class="boton suave" id="p-salir" type="button">Cerrar con PIN ahora</button>
+      </div>
+    </section>
+
+    <section class="tarjeta glass" aria-labelledby="t-lic">
+      <h2 id="t-lic">Licencia</h2>
+      <p class="estado" id="l-estado"></p>
+      <p class="explica">Número de esta computadora: <strong class="equipo" id="l-equipo"></strong>. Mándaselo a quien te vendió el programa y te dará la clave.</p>
+      <form class="fila" id="l-forma">
+        <label class="campo crece"><span>Clave de licencia</span><input id="l-clave" autocomplete="off" spellcheck="false" placeholder="TIENDA1...."></label>
+        <button class="boton">Activar</button>
+      </form>
+    </section>
+
+    <section class="tarjeta glass" aria-labelledby="t-inicio" id="inicio-tarjeta" hidden>
+      <h2 id="t-inicio">Abrir con la computadora</h2>
+      <p class="explica">El programa se abre solo al prender la computadora. Así nadie tiene que acordarse.</p>
+      <div class="segin" id="i-segin" role="radiogroup" aria-labelledby="t-inicio">
+        <button type="button" role="radio" data-v="si">Sí</button>
+        <button type="button" role="radio" data-v="no">No</button>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/logica.js"></script>
+<script src="/static/venta.js"></script>
+<script src="/static/comun.js"></script>
+<script src="/static/ajustes.js"></script>
+</body>
+</html>

@@ -161,7 +161,7 @@ def crear_rutas(bd: BaseDatos, exigir_local: Callable[[Request], None]) -> APIRo
     return rutas
 
 
-def crear_rutas_celular(bd: BaseDatos, exigir_llave: Callable[[Request], None], llave: str) -> APIRouter:
+def crear_rutas_celular(bd: BaseDatos, exigir_llave: Callable[[Request], None], llave: Callable[[], str]) -> APIRouter:
     """Las mismas dos cosas desde el celular (con la llave del QR)."""
     rutas = APIRouter()
 
@@ -173,7 +173,7 @@ def crear_rutas_celular(bd: BaseDatos, exigir_llave: Callable[[Request], None], 
     @rutas.get("/api/celular/lista-compras.pdf")
     def bajar_lista(request: Request, k: str = Query("", max_length=200)):
         # El navegador del celular abre el PDF como enlace normal: la llave viene en la dirección (?k=).
-        if not (k and secrets.compare_digest(k.encode(), llave.encode())):
+        if not (k and secrets.compare_digest(k.encode(), llave().encode())):
             exigir_llave(request)
         return _respuesta_pdf(pdf(lista(bd), _nombre_negocio(request)))
 

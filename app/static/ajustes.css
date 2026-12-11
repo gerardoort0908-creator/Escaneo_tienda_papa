@@ -1,0 +1,22 @@
+.ajustes { position: absolute; inset: 0; overflow-y: auto; padding: 7.5rem 4.4rem 11rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(42rem, 1fr)); gap: 2.2rem; align-content: start; user-select: text; }
+.ajustes h1 { grid-column: 1 / -1; margin: 0; font-size: 2.6rem; letter-spacing: -.02em; }
+.ajustes .tarjeta { padding: 2.4rem; display: grid; gap: 1.4rem; align-content: start; }
+.ajustes h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.01em; }
+.ajustes .explica { margin: 0; color: var(--tx2); font-size: 1.25rem; line-height: 1.5; }
+.ajustes .estado { margin: 0; font-size: 1.3rem; line-height: 1.45; }
+.ajustes .estado.bien { color: var(--acc); }
+.ajustes .estado.mal { color: var(--mal); }
+.ajustes .estado.ojo { color: var(--aviso); }
+.ajustes .fila { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+.ajustes .crece { flex: 1; min-width: 22rem; }
+.ajustes .equipo { font-variant-numeric: tabular-nums; letter-spacing: .06em; color: var(--tx); user-select: all; }
+.ajustes .sugerencias { display: flex; flex-wrap: wrap; gap: .6rem; }
+.ajustes .sugerencias button, .ajustes .boton { all: unset; cursor: pointer; padding: .95rem 1.6rem; border-radius: 1.1rem; font-size: 1.3rem; }
+.ajustes .sugerencias button { padding: .7rem 1.2rem; border-radius: 99rem; font-size: 1.2rem; color: var(--tx2); background: rgba(255, 255, 255, .06); }
+.ajustes .sugerencias button:hover { color: var(--tx); background: rgba(255, 255, 255, .1); }
+.ajustes .boton { color: #2A1E08; background: linear-gradient(#F4DDA6, #B8924A); font-weight: 600; }
+.ajustes .boton.suave { color: var(--tx); background: rgba(255, 255, 255, .08); font-weight: 500; }
+.ajustes .boton.peligro { justify-self: start; color: var(--mal); background: rgba(240, 138, 120, .12); font-weight: 600; }
+.ajustes .boton:hover, .ajustes .sugerencias button:hover { filter: brightness(1.1); }
+.ajustes .boton:focus-visible, .ajustes .sugerencias button:focus-visible, .ajustes .segin button:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+.ajustes .boton[disabled] { opacity: .5; cursor: default; }

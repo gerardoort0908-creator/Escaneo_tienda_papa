@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import secrets
 import sys
 import threading
@@ -49,7 +50,7 @@ _completar_dependencias()
 import uvicorn  # noqa: E402
 
 import tienda  # noqa: E402
-from app import ejemplo, ventana  # noqa: E402
+from app import ejemplo, ventana, vigilante  # noqa: E402
 from app.certificados import preparar_certificados  # noqa: E402
 from app.main import Configuracion, crear_app  # noqa: E402
 from app.puertos import liberar  # noqa: E402
@@ -132,8 +133,19 @@ def en_ventana(lista: list[uvicorn.Server], url: str) -> None:
     if not responde(url, espera_s=30) or errores:
         ventana.avisar("No se pudo arrancar la tienda: otra ventana o programa está usando la puerta 8000 u 8443.\n\n"
                        "Cierra las otras ventanas del programa (o reinicia la computadora) y vuelve a intentar.")
-        sys.exit(1)
+        sys.exit(vigilante.NO_REINTENTAR)
     proceso = ventana.abrir(url, PERFIL_VENTANA)
+
+    def si_se_cae() -> None:
+        """Si la tienda truena con la ventana abierta, se sale con error para que el vigilante la reabra."""
+        hilo.join()
+        if not any(s.should_exit for s in lista):
+            logging.getLogger("escaner").error("El servidor se detuvo con la ventana abierta: %r", errores)
+            if proceso is not None:
+                proceso.terminate()
+            os._exit(70)
+
+    threading.Thread(target=si_se_cae, name="si-se-cae", daemon=True).start()
     if proceso is None:  # sin Edge/Chrome: se abrió el navegador normal y la tienda sigue como antes
         hilo.join()
         return
@@ -144,6 +156,18 @@ def en_ventana(lista: list[uvicorn.Server], url: str) -> None:
     hilo.join(timeout=10)
 
 
+def con_vigilante() -> int:
+    """Arranca la tienda como "hijo" y la vuelve a abrir si se cierra por un error o se traba."""
+    DATOS.mkdir(exist_ok=True)
+    archivo = RotatingFileHandler(DATOS / "vigilante.log", maxBytes=500_000, backupCount=2, encoding="utf-8")
+    archivo.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    registro = logging.getLogger("vigilante")
+    registro.setLevel(logging.INFO)
+    registro.addHandler(archivo)
+    comando = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], "--hijo"]
+    return vigilante.vigilar(comando, "http://127.0.0.1:8000/api/hora", ventana.avisar)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Programa de la tienda")
     parser.add_argument("--ip", help="Usar esta IP en lugar de detectarla")
@@ -152,7 +176,13 @@ def main() -> None:
                         help="Probar con productos de ejemplo (se guarda aparte, en datos/ejemplo)")
     parser.add_argument("--ventana", action="store_true",
                         help="Abrir en su propia ventana (sin ventana negra); al cerrarla se apaga la tienda")
+    parser.add_argument("--sin-vigilante", action="store_true",
+                        help="No volver a abrir solo si se cierra por un error (para pruebas)")
+    parser.add_argument("--hijo", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+
+    if not (args.hijo or args.sin_vigilante):
+        sys.exit(con_vigilante())
 
     if args.ventana and responde("http://127.0.0.1:8000/vender"):
         ventana.abrir("http://localhost:8000/vender", PERFIL_VENTANA)  # ya estaba prendida: solo mostrarla
@@ -162,10 +192,14 @@ def main() -> None:
         if args.ventana:
             ventana.avisar(f"No se pudo arrancar la tienda.\n\n{problema}")
         print(f"\n  No se pudo arrancar. {problema}\n")
-        sys.exit(1)
+        sys.exit(vigilante.NO_REINTENTAR)
     configurar_registro()
     carpeta = DATOS / "ejemplo" if args.ejemplo else DATOS
-    bd = tienda.abrir(carpeta)
+    try:
+        bd = tienda.abrir(carpeta)
+    except tienda.BaseDanada as e:
+        ventana.avisar(str(e))
+        sys.exit(vigilante.NO_REINTENTAR)
     if args.ejemplo:
         ejemplo.cargar(bd)
     ip = args.ip or ip_en_la_red()
@@ -174,6 +208,7 @@ def main() -> None:
         # La práctica tiene su propia llave: un celular conectado a la práctica no puede
         # mandar sus ventas de prueba a la tienda de verdad (ni al revés).
         llave=leer_o_crear_llave(carpeta / "llave.txt"),
+        ruta_llave=carpeta / "llave.txt",
         certificados=preparar_certificados(DATOS / "certificados", ip),
         ejemplo=args.ejemplo,
     )
@@ -207,7 +242,7 @@ def _servir(args: argparse.Namespace, lista: list[uvicorn.Server], config: Confi
     except (OSError, SystemExit):
         print("\n  No se pudo arrancar: otra ventana o programa está usando la puerta 8000 u 8443."
               "\n  Cierra las otras ventanas del programa (o reinicia la computadora) y vuelve a intentar.")
-        sys.exit(1)
+        sys.exit(vigilante.NO_REINTENTAR)
 
 
 if __name__ == "__main__":
