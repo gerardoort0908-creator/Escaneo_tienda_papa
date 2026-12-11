@@ -69,6 +69,32 @@ def por_dia(bd: BaseDatos, desde: date, hasta: date) -> list[dict]:
     return dias
 
 
+def cobrado_por_dia(bd: BaseDatos, desde: date, hasta: date) -> list[dict]:
+    """Lo que de verdad entró cada día (para la factura global del contador): ventas de
+    contado más pagos de crédito recibidos. Lo vendido a crédito se cuenta el día que lo pagan."""
+    inicio, fin = _rango(desde, hasta)
+    with bd.lectura() as con:
+        contado = {f[0]: (f[1], f[2]) for f in con.execute(
+            "SELECT substr(cuando, 1, 10), COUNT(*), SUM(total) FROM ventas"
+            " WHERE estado = 'hecha' AND forma_pago = 'efectivo' AND cuando >= ? AND cuando < ? GROUP BY 1",
+            (inicio, fin))}
+        credito = {f[0]: f[1] for f in con.execute(
+            "SELECT substr(cuando, 1, 10), SUM(total) FROM ventas"
+            " WHERE estado = 'hecha' AND forma_pago = 'fiado' AND cuando >= ? AND cuando < ? GROUP BY 1",
+            (inicio, fin))}
+        pagos = {f[0]: -f[1] for f in con.execute(
+            "SELECT substr(cuando, 1, 10), SUM(monto) FROM fiado_movimientos"
+            " WHERE tipo = 'abono' AND cuando >= ? AND cuando < ? GROUP BY 1", (inicio, fin))}
+    dias, d = [], desde
+    while d <= hasta:
+        k = f"{d:%Y-%m-%d}"
+        n, ventas = contado.get(k, (0, 0))
+        dias.append({"dia": k, "ventas_contado": n, "contado": ventas or 0, "pagos_credito": pagos.get(k, 0),
+                     "cobrado": (ventas or 0) + pagos.get(k, 0), "vendido_a_credito": credito.get(k, 0)})
+        d += timedelta(days=1)
+    return dias
+
+
 def por_hora(bd: BaseDatos, dia: date) -> list[dict]:
     """Las 24 horas de un día: a qué hora se vende más."""
     inicio, fin = _rango(dia, dia)

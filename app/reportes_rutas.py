@@ -147,6 +147,17 @@ def excel(bd: BaseDatos, d: date, h: date) -> bytes:
         ["Saldo pendiente de crédito (todos)", datos["prestamos"]["deben"] / 100],
     ], {2}, titulo=f"Reporte · {d:%d/%m/%Y}" + ("" if d == h else f" al {h:%d/%m/%Y}"))
 
+    cobrado = reportes.cobrado_por_dia(bd, d, h)
+    hoja("Para el contador", ["Día", "Ventas de contado", "Cobrado en ventas", "Pagos de crédito recibidos",
+                              "Total cobrado", "Vendido a crédito (aún no cobrado)"],
+         [[date.fromisoformat(x["dia"]).strftime("%d/%m/%Y"), x["ventas_contado"], x["contado"] / 100,
+           x["pagos_credito"] / 100, x["cobrado"] / 100, x["vendido_a_credito"] / 100] for x in cobrado]
+         + [["Total", sum(x["ventas_contado"] for x in cobrado), sum(x["contado"] for x in cobrado) / 100,
+             sum(x["pagos_credito"] for x in cobrado) / 100, sum(x["cobrado"] for x in cobrado) / 100,
+             sum(x["vendido_a_credito"] for x in cobrado) / 100]],
+         {3, 4, 5, 6},
+         titulo="Ingresos cobrados por día (precios con impuestos incluidos) · para la factura global")
+
     g = datos["grafica"]
     if g["por"] == "hora":
         hoja("Por hora", ["Hora", "Ventas", "Vendiste", "Ganancia"],
