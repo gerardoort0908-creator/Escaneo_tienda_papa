@@ -9,7 +9,8 @@ Uso (en la computadora del vendedor):
     python licencias.py clave K7QD-2MXA-9PFR "Ferretería Luna" --vence 2027-12-31
         Clave que vence (para rentas o mensualidades).
 
-La llave privada se guarda en Documentos/Llave privada del programa de la tienda/.
+La llave privada se guarda en Documentos/07 Negocio/Llave privada del programa de la tienda/
+(o en Documentos/ si no existe la carpeta 07 Negocio).
 Guárdala también en una USB aparte: si se pierde, ya no podrás hacer claves que
 sirvan en los programas que ya vendiste. Nunca la mandes por WhatsApp ni la subas a GitHub.
 """
@@ -29,7 +30,10 @@ PROGRAMA = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROGRAMA))
 from app.licencia import LLAVE_PUBLICA, armar_clave  # noqa: E402
 
-CARPETA = Path.home() / "Documents" / "Llave privada del programa de la tienda"
+_NOMBRE = "Llave privada del programa de la tienda"
+_OPCIONES = [Path.home() / "Documents" / "07 Negocio" / _NOMBRE, Path.home() / "Documents" / _NOMBRE]
+CARPETA = next((c for c in _OPCIONES if c.exists()),
+               _OPCIONES[0] if _OPCIONES[0].parent.exists() else _OPCIONES[1])
 PRIVADA = CARPETA / "llave-privada.pem"
 VENDIDAS = CARPETA / "claves-hechas.jsonl"
 
