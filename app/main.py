@@ -8,7 +8,6 @@ import secrets
 import tempfile
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 
 import segno
@@ -18,8 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from tienda import productos
-from tienda.nucleo import reloj
+from tienda import licencia as licencia_bd, productos
 from tienda.nucleo.base_datos import BaseDatos
 from tienda.nucleo.errores import ErrorTienda
 
@@ -115,16 +113,6 @@ def _exigir_llave(request: Request, estado: Estado) -> None:
 _COBROS = {"/api/ventas/cobrar", "/api/ventas/fiar"}
 
 
-def _primer_registro(bd: BaseDatos) -> datetime | None:
-    """La venta más vieja guardada: la prueba no puede empezar después de ella."""
-    with bd.lectura() as con:
-        fila = con.execute("SELECT MIN(cuando) AS c FROM ventas").fetchone()
-    try:
-        return datetime.strptime(fila["c"], reloj.FORMATO) if fila and fila["c"] else None
-    except ValueError:
-        return None
-
-
 class _PermisoDeVender:
     """La licencia se revisa al cobrar; se recuerda un minuto para no leer el archivo en cada venta."""
 
@@ -177,7 +165,7 @@ def crear_app(config: Configuracion, bd: BaseDatos | None = None) -> FastAPI:
     app.include_router(negocio_mod.crear_rutas(negocio, _exigir_local))
 
     licencias = Licencias(carpeta_datos, ejemplo=config.ejemplo,
-                          primer_registro=(lambda: _primer_registro(bd)) if bd is not None else None)
+                          inicio_guardado=(lambda ahora: licencia_bd.inicio_de_prueba(bd, ahora)) if bd is not None else None)
     candado = Candado(carpeta_datos)
     app.state.licencias, app.state.candado = licencias, candado
     permiso = _PermisoDeVender(licencias)

@@ -18,6 +18,7 @@ DUENOS: dict[str, set[str]] = {
     "operaciones": {"operaciones"},
     "solicitudes": {"solicitudes", "solicitudes_atendidas"},
     "reportes": set(),  # solo lee
+    "licencia": {"licencia_prueba"},
 }
 
 _V1 = """
@@ -234,4 +235,13 @@ CREATE INDEX atendidas_clave ON solicitudes_atendidas (clave, cuando);
               for t in ("solicitudes", "solicitudes_atendidas"))
 
 # Cada versión nueva se agrega al final; nunca se cambia una que ya se usó.
-MIGRACIONES: list[str] = [_V1 + _PROTECCION, _V2, _V3, _V4]
+# v5: cuándo empezó la prueba del programa. Vive en la base (y no en un archivo aparte)
+# para que borrar archivos no "reinicie" la prueba sin perder también las ventas.
+_V5 = """
+CREATE TABLE licencia_prueba (
+    id     INTEGER PRIMARY KEY CHECK (id = 1),
+    desde  TEXT NOT NULL
+);
+"""
+
+MIGRACIONES: list[str] = [_V1 + _PROTECCION, _V2, _V3, _V4, _V5]

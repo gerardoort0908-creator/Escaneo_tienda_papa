@@ -196,11 +196,20 @@ def test_atrasar_el_reloj_no_alarga_la_prueba(tmp_path):
     assert not lic.estado(inicio + timedelta(days=1)).puede_vender
 
 
-def test_borrar_ajustes_no_reinicia_la_prueba(tmp_path):
-    vieja = datetime(2026, 11, 1, 9, 0)
-    lic = licencia.Licencias(tmp_path, equipo=EQUIPO, primer_registro=lambda: vieja)
-    (tmp_path / "ajustes.json").unlink(missing_ok=True)
+def test_borrar_ajustes_no_reinicia_la_prueba(tmp_path, bd):
+    from tienda import licencia as licencia_bd
+
+    lic = licencia.Licencias(tmp_path, equipo=EQUIPO, inicio_guardado=lambda a: licencia_bd.inicio_de_prueba(bd, a))
+    lic.estado(datetime(2026, 11, 1, 9, 0))
+    (tmp_path / "ajustes.json").unlink()
     assert not lic.estado(datetime(2026, 12, 11)).puede_vender
+
+
+def test_tienda_que_ya_tenia_ventas_recibe_sus_7_dias_al_actualizar(bd, surtido, tmp_path):
+    from tienda import licencia as licencia_bd
+
+    lic = licencia.Licencias(tmp_path, equipo=EQUIPO, inicio_guardado=lambda a: licencia_bd.inicio_de_prueba(bd, a))
+    assert lic.estado().dias_restantes == 7
 
 
 def test_la_practica_nunca_se_bloquea(tmp_path):
@@ -341,7 +350,8 @@ def test_desconectar_guarda_la_llave_nueva(bd, tmp_path):
 
 
 def _terminar_prueba(programa):
-    ajustes.cambiar(programa.state.licencias.carpeta, prueba_desde="2020-01-01T00:00:00")
+    programa.state.licencias.estado(datetime(2020, 1, 1))  # la prueba empezó hace mucho
+    ajustes.cambiar(programa.state.licencias.carpeta, visto_hasta=None)
     programa.state.permiso_de_vender.olvidar()
 
 

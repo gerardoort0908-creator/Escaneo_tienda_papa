@@ -200,5 +200,5 @@ kbd { font-family: inherit; font-size: .8em; font-weight: 600; padding: .15rem .
 .pin-panel input:focus { outline: 2px solid var(--oro); outline-offset: 2px; }
 .pin-panel .pin-error { margin: 0; min-height: 1.4em; color: var(--mal); font-size: 1.15rem; }
 .pin-panel .pin-botones { display: flex; justify-content: flex-end; gap: .8rem; }
-.pin-panel .pin-ok { color: var(--oro); }
+.pin-panel .pin-ok { color: #2A1E08; background: linear-gradient(#F4DDA6, #B8924A); font-weight: 600; padding: .7rem 1.6rem; }
 .pin-capa { position: fixed; z-index: 50; }

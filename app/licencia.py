@@ -145,22 +145,21 @@ class Licencias:
     """Lee y guarda la licencia de esta computadora (en datos/ajustes.json)."""
 
     def __init__(self, carpeta_datos: Path, *, ejemplo: bool = False, equipo: str | None = None,
-                 llave_publica: Path = LLAVE_PUBLICA, primer_registro=None) -> None:
+                 llave_publica: Path = LLAVE_PUBLICA, inicio_guardado=None) -> None:
         self.carpeta = carpeta_datos
         self.ejemplo = ejemplo
         self.equipo = equipo or numero_de_equipo()
         self.llave_publica = llave_publica
-        self.primer_registro = primer_registro  # () -> datetime | None: la venta o producto más viejo
+        self.inicio_guardado = inicio_guardado  # (ahora) -> datetime: guardado en la base de datos
 
     def _inicio_de_prueba(self, ahora: datetime) -> datetime:
-        datos = ajustes.leer(self.carpeta)
-        inicio = _fecha(datos.get("prueba_desde"))
+        if self.inicio_guardado is not None:  # en la base: borrar archivos no reinicia la prueba
+            return self.inicio_guardado(ahora)
+        inicio = _fecha(ajustes.leer(self.carpeta).get("prueba_desde"))
         if inicio is None:
             inicio = ahora
             ajustes.cambiar(self.carpeta, prueba_desde=ahora.isoformat(timespec="seconds"))
-        # Si alguien borra ajustes.json para "reiniciar" la prueba, cuenta desde lo más viejo guardado.
-        primero = self.primer_registro() if self.primer_registro else None
-        return min(inicio, primero) if primero else inicio
+        return inicio
 
     def _ahora_confiable(self, ahora: datetime) -> datetime:
         """Si alguien atrasa el reloj de la PC, se usa la fecha más alta que ya se vio."""
