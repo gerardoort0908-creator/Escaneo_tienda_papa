@@ -105,6 +105,16 @@
     </div>
   </div>
 
+  <div class="capa" id="pedido" hidden>
+    <form class="panel glass" id="pedido-form" role="dialog" aria-labelledby="pedido-titulo">
+      <h3 id="pedido-titulo"></h3>
+      <p class="sub">Se anota para que sepas qué conviene empezar a vender. Si ya lo habían pedido, se suma una vez más.</p>
+      <label class="campo"><span>Nombre del producto</span><input id="pedido-nombre" maxlength="80" autocomplete="off" placeholder="Por ejemplo: pilas AA"></label>
+      <p class="error" id="pedido-error" role="alert"></p>
+      <div class="acts2"><button type="button" class="act soft" id="pedido-no">Cancelar</button><button type="submit" class="act">Anotar</button></div>
+    </form>
+  </div>
+
   <div class="toast glass" id="toast" role="status" aria-live="polite"><i></i><span></span></div>`;
 
   // ------------------------------------------------------------ utilidades
@@ -201,7 +211,7 @@
 
   // ------------------------------------------------------------ capas
 
-  const CAPAS_IDS = ["busqueda", "alta", "conectar", "clientes"];
+  const CAPAS_IDS = ["busqueda", "alta", "conectar", "clientes", "pedido"];
   function capaAbierta() { return CAPAS_IDS.find((id) => !$(id).hidden) || null; }
   function cerrarCapa(id) {
     $(id).hidden = true;
@@ -280,6 +290,38 @@
   let altaConCosto = false;
 
   /** Abre la ventanita. `alGuardar(producto, costoCentavos)` recibe lo que se dio de alta. */
+  // ------------------------------------------------------------ lo pidieron y no hay
+
+  let opPedido = "";
+  let enviandoPedido = false;
+
+  /** Anota un producto que pidieron y no hay. Con producto (uno registrado en cero) se anota
+      directo; sin él se abre una ventanita para escribir el nombre. */
+  async function anotarPedido(producto) {
+    opPedido = nuevoId(); // el mismo en cada intento: un doble clic no lo cuenta dos veces
+    if (producto) { await mandarPedido({ producto_id: producto.id }); return; }
+    $("pedido-titulo").textContent = txt("pidieron_titulo");
+    $("pedido-nombre").value = "";
+    $("pedido-error").textContent = "";
+    $("pedido").hidden = false;
+    $("pedido-nombre").focus();
+  }
+
+  async function mandarPedido(datos) {
+    if (enviandoPedido) return false;
+    enviandoPedido = true;
+    try {
+      const r = await api("/api/solicitudes", { operacion: opPedido, ...datos });
+      aviso("Anotado: «" + r.nombre + "»" + (r.veces > 1 ? ". Ya lo han pedido " + r.veces + " veces." : "."));
+      return true;
+    } catch (error) {
+      aviso(error.message, true);
+      return false;
+    } finally {
+      enviandoPedido = false;
+    }
+  }
+
   let opAlta = "";
   function abrirAlta(codigo, { conCosto = false, sub = "", boton = "Guardar", alGuardar }) {
     bip(true);
@@ -551,6 +593,13 @@
     $("alta-unidad").addEventListener("click", (e) => { const b = e.target.closest("[data-u]"); if (b) unidadDeAlta(b.dataset.u); });
     $("alta-no").onclick = () => cerrarCapa("alta");
     $("alta-form").onsubmit = guardarAlta;
+    $("pedido-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const nombre = $("pedido-nombre").value.trim();
+      if (!nombre) { $("pedido-error").textContent = "Escribe qué producto pidieron."; $("pedido-nombre").focus(); return; }
+      if (await mandarPedido({ nombre })) cerrarCapa("pedido");
+    };
+    $("pedido-no").onclick = () => cerrarCapa("pedido");
 
     $("cel").onclick = () => {
       fetch("/api/info").then((r) => r.json()).then((d) => { $("sin-wifi").hidden = d.en_wifi; }).catch(() => {});
@@ -572,7 +621,7 @@
   }
 
   window.Tienda = {
-    montar, el, numHTML, tile, precioTexto, existenciaTexto, aviso, bip, api, nuevoId,
+    montar, anotarPedido, el, numHTML, tile, precioTexto, existenciaTexto, aviso, bip, api, nuevoId,
     abrirBusqueda, porCodigo, abrirAlta, abrirClientes, capaAbierta, cerrarCapa,
   };
 })();

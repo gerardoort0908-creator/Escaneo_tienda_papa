@@ -46,6 +46,10 @@
   <button class="cerrar" id="instalar-cerrar" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
 
 <section id="sec-vender">
+  <div class="extras">
+    <button id="pidieron" class="extra" data-t="pidieron_boton">Lo pidieron y no hay</button>
+    <button id="compras" class="extra" data-t="compras_boton">Lista de compras</button>
+  </div>
   <h2>Productos</h2>
   <div id="lista" class="lista"><div class="vacio">Cargando productos…</div></div>
 </section>
@@ -66,6 +70,17 @@
   </div>
 </div>
 <div id="toast" class="toast" role="status"></div>
+
+<div id="hoja-pedido" class="hoja oculto">
+  <form class="caja" id="pedido-form" role="dialog" aria-labelledby="pedido-titulo">
+    <div class="asa"></div>
+    <h3 id="pedido-titulo" data-t="pidieron_titulo">¿Qué pidió el cliente?</h3>
+    <input id="pedido-nombre" class="entrada" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="Por ejemplo: pilas AA" aria-label="Nombre del producto">
+    <p class="nota-pedido">Se anota para saber qué conviene empezar a vender. Si no hay PC, se guarda aquí y pasa después.</p>
+    <button class="btn verde ancho" type="submit">Anotar</button>
+    <button class="texto-btn" type="button" id="pedido-cancelar">Cancelar</button>
+  </form>
+</div>
 
 <div id="hoja" class="hoja oculto">
   <div class="caja" role="dialog" aria-label="Cobrar">

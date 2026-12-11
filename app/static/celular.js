@@ -303,6 +303,7 @@
       const datos = await pedir("/api/celular/productos");
       productos = datos.productos;
       await guardarDato("productos", productos);
+      await pasarPedidos();
       if (!document.querySelector("#hoja:not(.oculto)")) pintarProductos();
       if (pendientes.length) {
         estado("Pasando a la PC…", "espera");
@@ -330,6 +331,42 @@
     } finally {
       enviando = false;
     }
+  }
+
+  // ---------- Lo pidieron y no hay (se guarda aquí y pasa a la PC cuando contesta) ----------
+  async function anotarPedido(nombre) {
+    const lista = (await leerDato("solicitudes")) || [];
+    lista.push({ operacion: idNuevo(), nombre });
+    await guardarDato("solicitudes", lista);
+    const paso = await pasarPedidos();
+    toast(paso ? "Anotado: «" + nombre + "»" : "Anotado. Pasa a la PC cuando se conecte.");
+  }
+
+  /** Manda lo anotado; cada uno lleva su número, así que repetirlo no lo cuenta doble. */
+  async function pasarPedidos() {
+    if (!llave) return false;
+    for (const p of (await leerDato("solicitudes")) || []) {
+      try {
+        await pedir("/api/celular/solicitudes", { method: "POST", body: JSON.stringify(p) });
+      } catch (e) {
+        if (!/^HTTP 422$/.test(e.message)) return false; // sin PC: se queda guardado para después
+      }
+      const quedan = ((await leerDato("solicitudes")) || []).filter((x) => x.operacion !== p.operacion);
+      await guardarDato("solicitudes", quedan);
+    }
+    return true;
+  }
+
+  function abrirPedido() {
+    $("pedido-nombre").value = "";
+    $("hoja-pedido").classList.remove("oculto");
+    $("pedido-nombre").focus();
+  }
+
+  async function abrirCompras() {
+    try { await pedir("/api/hora"); } catch (_) { toast("La lista de compras necesita la PC prendida y en el mismo WiFi."); return; }
+    // En otra pestaña: así el PDF se puede cerrar y regresar a la app.
+    window.open((base || location.origin) + "/api/celular/lista-compras.pdf?k=" + encodeURIComponent(llave), "_blank");
   }
 
   // ---------- Cobrar: con cuánto paga y el cambio ----------
@@ -508,6 +545,16 @@
     $("h-cancelar").onclick = () => { cobro = null; $("hoja").classList.add("oculto"); };
     $("h-borrar").onclick = () => { if (cobro) { cobro.recibido = 0; pintarCobro(); } };
     $("pasaron").onclick = () => $("pasaron").classList.add("oculto");
+    $("pidieron").onclick = abrirPedido;
+    $("compras").onclick = abrirCompras;
+    $("pedido-cancelar").onclick = () => $("hoja-pedido").classList.add("oculto");
+    $("pedido-form").onsubmit = (e) => {
+      e.preventDefault();
+      const nombre = $("pedido-nombre").value.trim();
+      if (!nombre) { $("pedido-nombre").focus(); return; }
+      $("hoja-pedido").classList.add("oculto");
+      anotarPedido(nombre);
+    };
     $("limpiar").onclick = () => { cuenta.clear(); pintarProductos(); };
     base = (await leerDato("pc-base")) || "";
     conocidas = (await leerDato("pc-ips")) || [];

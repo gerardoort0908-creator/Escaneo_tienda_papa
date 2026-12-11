@@ -16,6 +16,7 @@ DUENOS: dict[str, set[str]] = {
     "fiado": {"clientes", "fiado_movimientos"},
     "caja": {"cortes", "caja_retiros"},
     "operaciones": {"operaciones"},
+    "solicitudes": {"solicitudes", "solicitudes_atendidas"},
     "reportes": set(),  # solo lee
 }
 
@@ -210,5 +211,27 @@ CREATE TABLE operaciones (
 );
 """ + _no_borrar("operaciones", "Los movimientos guardados no se borran") + _no_cambiar("operaciones")
 
+# v4: lo que la gente pide y no hay (o nunca se ha vendido). Cada vez que lo piden es un renglón;
+# "clave" es el nombre sin mayúsculas ni acentos, para juntar "Pilas AAA" y "pilas aaa".
+# Cuando se empieza a vender, se marca como atendido: sale de la lista y el historial se queda.
+_V4 = """
+CREATE TABLE solicitudes (
+    id           INTEGER PRIMARY KEY,
+    clave        TEXT NOT NULL CHECK (length(clave) > 0),
+    nombre       TEXT NOT NULL CHECK (length(trim(nombre)) > 0),
+    producto_id  INTEGER REFERENCES productos (id),
+    origen       TEXT NOT NULL CHECK (origen IN ('pantalla', 'celular', 'escaneo')),
+    cuando       TEXT NOT NULL
+);
+CREATE INDEX solicitudes_clave ON solicitudes (clave, cuando);
+CREATE TABLE solicitudes_atendidas (
+    id      INTEGER PRIMARY KEY,
+    clave   TEXT NOT NULL,
+    cuando  TEXT NOT NULL
+);
+CREATE INDEX atendidas_clave ON solicitudes_atendidas (clave, cuando);
+""" + "".join(_no_borrar(t, "Los movimientos guardados no se borran") + _no_cambiar(t)
+              for t in ("solicitudes", "solicitudes_atendidas"))
+
 # Cada versión nueva se agrega al final; nunca se cambia una que ya se usó.
-MIGRACIONES: list[str] = [_V1 + _PROTECCION, _V2, _V3]
+MIGRACIONES: list[str] = [_V1 + _PROTECCION, _V2, _V3, _V4]

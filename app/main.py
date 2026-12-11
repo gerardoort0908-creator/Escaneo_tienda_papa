@@ -24,7 +24,7 @@ from .certificados import RutasCertificados, sello_en_der
 from .codigos import CodigoInvalido, normalizar
 from .escaneos import Escaneo, Pantallas, RegistroEscaneos, ahora_ms, mensaje_de, registro
 from .red import es_ip_local
-from . import fiado_caja, inventario, negocio as negocio_mod, reportes_rutas, vender_celular
+from . import compras, fiado_caja, inventario, negocio as negocio_mod, reportes_rutas, vender_celular
 from .vender import Celular, crear_rutas, error_de_tienda, producto_json
 
 ESTATICOS = Path(__file__).parent / "static"
@@ -282,5 +282,7 @@ def crear_app(config: Configuracion, bd: BaseDatos | None = None) -> FastAPI:
         app.include_router(inventario.crear_rutas(bd, _exigir_local))
         app.include_router(fiado_caja.crear_rutas(bd, _exigir_local))
         app.include_router(reportes_rutas.crear_rutas(bd, _exigir_local))
+        app.include_router(compras.crear_rutas(bd, _exigir_local))
+        app.include_router(compras.crear_rutas_celular(bd, lambda r: _exigir_llave(r, estado), config.llave))
 
     return app

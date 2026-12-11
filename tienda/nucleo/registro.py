@@ -9,7 +9,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-MODULOS = ("base_datos", "productos", "ventas", "fiado", "caja", "reportes", "respaldos")
+MODULOS = ("base_datos", "productos", "ventas", "fiado", "caja", "reportes", "respaldos", "solicitudes")
 _RAIZ = "tienda"
 
 

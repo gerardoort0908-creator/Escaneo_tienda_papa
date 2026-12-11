@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
-from tienda import fiado, reportes
+from tienda import fiado, reportes, solicitudes
 from tienda import productos as P
 from tienda.nucleo.base_datos import BaseDatos
 from tienda.nucleo.errores import DatoInvalido
@@ -80,6 +80,8 @@ def armar(bd: BaseDatos, d: date, h: date, *, con_lista: bool = True) -> dict:
         "cortes": reportes.cortes_entre(bd, d, h),
         "lista_ventas": reportes.lista_de_ventas(bd, d, h) if con_lista else None,
         "numero_ventas_lista": reportes.cuantas_ventas(bd, d, h),
+        # Lo que piden y no hay (lo pendiente hoy, no solo del periodo): para decidir qué comprar.
+        "solicitados": solicitudes.mas_solicitados(bd, limite=10),
     }
 
 
@@ -168,6 +170,9 @@ def excel(bd: BaseDatos, d: date, h: date) -> bytes:
            "kg" if x["unidad"] == "kg" else "pzas", "Se acabó" if x["nivel"] == "acabado" else "Se está acabando"]
           for x in datos["faltantes"]])
     hoja("Crédito", ["Cliente", "Saldo pendiente"], [[c.nombre, c.saldo / 100] for c in fiado.deudores(bd)], {2})
+    if datos["solicitados"]:
+        hoja("Más solicitados", ["Producto", "Veces que lo pidieron", "Primera vez", "Última vez"],
+             [[s["nombre"], s["veces"], s["primera"], s["ultima"]] for s in solicitudes.mas_solicitados(bd, limite=500)])
     if datos["cortes"]:
         hoja("Cierres de caja", ["Abrió", "Cerró", "Fondo", "Debía haber", "Contó", "Diferencia", "Nota"],
              [[k["abierto"], k["cerrado"], k["fondo"] / 100, k["esperado"] / 100, k["contado"] / 100,

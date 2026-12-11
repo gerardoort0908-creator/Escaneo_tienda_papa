@@ -202,8 +202,30 @@
       "Todo está bien surtido.", 6);
     llenar("parado", datos.sin_moverse.map((x) => item("", x.nombre, "Hay " + T.existenciaTexto(x.existencia, x.unidad), V.pesos(x.parado))),
       "Todo lo que tienes se vendió al menos una vez.", 6);
+    pintarSolicitados(datos.solicitados || []);
     llenar("deben", datos.prestamos.deudores.map((x) => item("debe", x.nombre, "", V.pesos(x.saldo))),
       "Ningún saldo pendiente.", 6);
+  }
+
+  /** Lo que pidieron y no había. "Ya lo vendo" lo saca de la lista (si lo vuelven a pedir, regresa). */
+  function pintarSolicitados(lista) {
+    llenar("solicitados", lista.map((x) => {
+      const cuando = L.diaTexto(x.ultima.slice(0, 10), R.periodo("hoy", new Date()).desde).toLowerCase() + ", " + L.hora12(x.ultima);
+      const f = item("", x.nombre, "Última vez: " + cuando, x.veces === 1 ? "1 vez" : x.veces + " veces");
+      const b = el("button", "atender", txt("solicitados_atendido"));
+      b.title = "Ya lo tienes a la venta: quitarlo de esta lista";
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api("/api/solicitudes/atender", { clave: x.clave });
+          datos.solicitados = (datos.solicitados || []).filter((y) => y.clave !== x.clave);
+          pintarSolicitados(datos.solicitados);
+          aviso("«" + x.nombre + "» salió de la lista");
+        } catch (e) { b.disabled = false; aviso(e.message, true); }
+      };
+      f.firstChild.appendChild(b);
+      return f;
+    }), "Nadie ha pedido algo que no tengas. Anótalo en Vender con «" + txt("pidieron_boton") + "».", 6);
   }
 
   // ------------------------------------------------------------ cada venta
@@ -326,6 +348,8 @@
   });
 
   $("imprimir").onclick = () => window.print();
+  $("compras").onclick = () => { location.href = "/api/compras/lista.pdf"; };
+
   $("excel").onclick = () => {
     location.href = "/api/reportes/excel?desde=" + rango.desde + "&hasta=" + rango.hasta;
     aviso("Se está descargando el Excel");

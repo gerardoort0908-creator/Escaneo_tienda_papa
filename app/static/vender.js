@@ -57,6 +57,16 @@
       fila.setAttribute("role", "listitem");
       const n = el("span", "n");
       n.append(el("b", "", p.nombre), el("small", "", T.precioTexto(p)));
+      if (p.existencia !== undefined && p.existencia <= 0) {
+        // En el sistema no queda: si de verdad no hay, se quita de la venta y se anota que lo pidieron.
+        const nohay = el("button", "nohay", txt("pidieron_sin_existencia"));
+        nohay.onclick = () => {
+          cuenta.quitar(p.id);
+          T.anotarPedido(p);
+          if (cuenta.vacia) nuevaVenta(); else { pintarLista(null); if (app.dataset.state === "pay") recalcularPago(); }
+        };
+        n.appendChild(nohay);
+      }
       const paso = el("span", "step");
       const menos = el("button", "", "−");
       menos.setAttribute("aria-label", "Uno menos de " + p.nombre);
@@ -320,6 +330,8 @@
   };
 
   // ------------------------------------------------------------ arranque
+
+  for (const b of document.querySelectorAll("[data-pidieron]")) b.onclick = () => T.anotarPedido();
 
   T.montar({
     seccion: "vender",

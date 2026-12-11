@@ -51,6 +51,12 @@ TEXTOS_FABRICA: dict[str, str] = {
     "entrada_titulo": "Entrada de mercancía",
     "entrada_agregar_piezas": "Agregar existencias",
     "entrada_agregar_kilos": "Agregar kilos",
+    "pidieron_boton": "Lo pidieron y no hay",
+    "pidieron_titulo": "¿Qué pidió el cliente?",
+    "pidieron_sin_existencia": "No hay: anotar que lo pidieron",
+    "solicitados_titulo": "Productos más solicitados",
+    "solicitados_atendido": "Ya lo vendo",
+    "compras_boton": "Lista de compras",
 }
 
 _FABRICA: dict[str, Any] = {

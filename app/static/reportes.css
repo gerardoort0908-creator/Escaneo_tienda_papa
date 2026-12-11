@@ -42,7 +42,12 @@
 .segin.chico button { padding: .5rem 1.2rem; font-size: 1.15rem; }
 .fila-graficas { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.2rem; }
 .lienzo { position: relative; height: 26rem; }
-.fila-listas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem; }
+.fila-listas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+.fila-listas > .tarjeta:nth-last-child(1 of :not([hidden])):nth-child(odd) { grid-column: span 2; }
+.it .atender { all: unset; cursor: pointer; display: inline-block; margin-top: .5rem; padding: .35rem .9rem; border-radius: 99rem; font-size: 1.05rem; color: var(--tx2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); white-space: nowrap; }
+.it .atender:hover { color: var(--tx); }
+.it .atender:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+@media print { .it .atender { display: none; } }
 .lista { display: grid; gap: .2rem; }
 .it { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .7rem .8rem; border-radius: 1rem; font-size: 1.3rem; }
 .it:nth-child(odd) { background: rgba(255, 255, 255, .03); }

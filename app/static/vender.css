@@ -107,3 +107,12 @@
 
 .give .debe-total { font-family: var(--num); font-weight: 700; font-size: 2.4rem; letter-spacing: -.03em; color: var(--aviso); }
 #fiar { color: var(--aviso); }
+
+/* Lo pidieron y no hay: discreto, para no competir con escanear y cobrar */
+.pidieron { all: unset; cursor: pointer; margin-top: 1.4rem; padding: .7rem 1.3rem; border-radius: 99rem; font-size: 1.25rem; color: var(--tx2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.pidieron:hover { color: var(--tx); }
+.pidieron:focus-visible { outline: 2px solid var(--oro); outline-offset: 3px; }
+.pidieron.abajo { justify-self: start; align-self: start; margin: .8rem 0 0 .4rem; font-size: 1.15rem; padding: .55rem 1.1rem; }
+.it .n .nohay { all: unset; cursor: pointer; display: block; margin-top: .35rem; font-size: 1.1rem; color: var(--aviso); }
+.it .n .nohay:hover { text-decoration: underline; }
+.it .n .nohay:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
