@@ -17,7 +17,7 @@ Lo de práctica se guarda aparte (`datos/ejemplo/`) y no se mezcla con lo real.
 1. **Escanear**: el producto aparece arriba de la lista y se ilumina; se oye un bip. Si se
    escanea otra vez, se suma en el mismo renglón. También se puede buscar por nombre o
    teclear el código (F2, o simplemente empezar a escribir).
-2. **Ajustar**: − y + en cada renglón. El huevo y lo de granel van de medio kilo en medio kilo.
+2. **Ajustar**: − y + en cada renglón. Lo que se vende por kilo va de medio en medio kilo.
 3. **Cobrar** (Enter): se tocan los billetes y monedas que dio el cliente, o se escribe otra
    cantidad. Muestra cuánto falta o el cambio. "Pagó exacto" cobra de una vez.
 4. **Cambio**: el número grande y con qué billetes y monedas darlo. Enter o cualquier
@@ -42,7 +42,7 @@ Lo de práctica se guarda aparte (`datos/ejemplo/`) y no se mezcla con lo real.
 - Escanear un código desconocido abre el alta con ese código; si el producto a la vista no
   tiene código, se lo pone.
 
-## Llegó mercancía
+## Entrada de mercancía
 
 Se escanea lo que llegó; cada escaneo suma una pieza (o un kilo). Se ajusta cuántos son y
 cuánto costó cada uno. Al guardar se suma al inventario y el costo se vuelve el **costo
@@ -51,24 +51,24 @@ promedio** (si había 10 a $10 y llegan 10 a $12, cada uno cuesta $11).
 - Computadora lenta: `http://localhost:8000/vender?ligero=1` quita los efectos de vidrio.
   Se activa solo en computadoras de 2 núcleos o menos.
 
-## Préstamos (fiado)
+## Crédito (en el código se llama fiado)
 
-En Vender, al cobrar, el botón **No pagó: es préstamo** abre la lista de clientes. Se elige
-uno (o se escribe un nombre nuevo y se da de alta ahí mismo) y la venta se le carga.
+En Vender, al cobrar, el botón **Venta a crédito** abre la lista de clientes. Se elige
+uno (o se escribe un nombre nuevo y se registra ahí mismo) y la venta se le carga.
 La mercancía sale del inventario igual que en una venta normal.
 
-La pantalla **Préstamos** muestra quién debe y cuánto, qué se llevó cada vez y lo que ha
-pagado. Para registrar un pago: botones rápidos ($20, $50...), escribir otra cantidad o
-**Pagó todo**. Un cliente solo se puede quitar de la lista cuando ya no debe nada.
+La pantalla **Crédito** muestra el saldo pendiente de cada cliente, sus compras a crédito y sus
+pagos. Para registrar un pago: botones rápidos ($20, $50...), escribir otra cantidad o
+**Liquidar todo**. Un cliente solo se puede quitar de la lista cuando ya no debe nada.
 
-## Corte de caja
+## Cierre de caja
 
 1. **Abrir la caja** con el dinero con que se empieza (el fondo).
 2. Durante el día, **Sacar dinero** (pagar a un proveedor, un gasto) y anotar para qué.
 3. Al final, contar los billetes y monedas; la pantalla dice si **cuadra**, **sobra** o
-   **falta**. Debe haber = fondo + ventas en efectivo + pagos de fiado − lo que se sacó.
+   **falta**. Debe haber = fondo + ventas en efectivo + pagos de crédito − lo que se sacó.
 
-Lo fiado no entra a la caja (no es dinero todavía); entra cuando el cliente paga.
+Lo vendido a crédito no entra a la caja (no es dinero todavía); entra cuando el cliente paga.
 
 ## Reportes
 
@@ -81,7 +81,7 @@ Se elige el periodo (Hoy, Ayer, Esta semana, Este mes, Mes pasado o fechas a man
 
 **Imprimir o PDF** abre la ventana de imprimir en hoja blanca (ahí mismo se puede
 "Guardar como PDF"). **Excel** descarga un archivo con hojas de resumen, por día,
-más vendidos, cada venta, lo que se está acabando, préstamos y cortes de caja.
+más vendidos, cada venta, lo que se está acabando, crédito y cierres de caja.
 
 La primera vez que se abre esta versión instala `openpyxl` (para el Excel); necesita internet.
 
@@ -171,3 +171,12 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 node --test tests/*.test.js
 ```
+
+## Adaptar el programa a otro negocio
+
+Todo lo que cambia de un negocio a otro está en **`personalizar.json`** (se abre con el Bloc de notas):
+nombre de fábrica, giros (abarrotes, panadería, ferretería...), billetes y monedas, y los textos del
+menú y de Crédito. Lo que se contesta en la pantalla de primera vez (`/bienvenida`) se guarda en
+`datos/negocio.json`; para volver a verla basta con tocar el nombre del negocio arriba a la izquierda.
+Si `personalizar.json` se rompe al editarlo, el programa abre igual con los valores de fábrica
+(`app/negocio.py`) y lo anota en el registro.

@@ -53,6 +53,7 @@ from app import ejemplo, ventana  # noqa: E402
 from app.certificados import preparar_certificados  # noqa: E402
 from app.main import Configuracion, crear_app  # noqa: E402
 from app.puertos import liberar  # noqa: E402
+from tienda.nucleo import respaldos  # noqa: E402
 from tienda.nucleo.base_datos import BaseDatos  # noqa: E402
 from app.red import ip_en_la_red  # noqa: E402
 
@@ -163,13 +164,16 @@ def main() -> None:
         print(f"\n  No se pudo arrancar. {problema}\n")
         sys.exit(1)
     configurar_registro()
-    bd = tienda.abrir(DATOS / "ejemplo" if args.ejemplo else DATOS)
+    carpeta = DATOS / "ejemplo" if args.ejemplo else DATOS
+    bd = tienda.abrir(carpeta)
     if args.ejemplo:
         ejemplo.cargar(bd)
     ip = args.ip or ip_en_la_red()
     config = Configuracion(
         ip=ip,
-        llave=leer_o_crear_llave(DATOS / "llave.txt"),
+        # La práctica tiene su propia llave: un celular conectado a la práctica no puede
+        # mandar sus ventas de prueba a la tienda de verdad (ni al revés).
+        llave=leer_o_crear_llave(carpeta / "llave.txt"),
         certificados=preparar_certificados(DATOS / "certificados", ip),
         ejemplo=args.ejemplo,
     )
@@ -180,6 +184,14 @@ def main() -> None:
     if ip == "127.0.0.1":
         print("  OJO: esta computadora no parece estar en un WiFi; el celular no la va a encontrar.")
     lista = servidores(config, bd)
+    respaldos.vigilar(bd, carpeta / "respaldos")  # el del día, aunque el programa quede prendido días
+    try:
+        _servir(args, lista, config)
+    finally:
+        bd.cerrar()
+
+
+def _servir(args: argparse.Namespace, lista: list[uvicorn.Server], config: Configuracion) -> None:
     if args.ventana:
         print("  En su propia ventana: al cerrarla se apaga la tienda.\n")
         en_ventana(lista, f"http://localhost:{config.puerto_http}/vender")

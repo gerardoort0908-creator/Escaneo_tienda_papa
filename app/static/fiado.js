@@ -1,4 +1,4 @@
-/* Pantalla de Préstamos (en el código se llama fiado): quién debe, cuánto, qué se llevó, y registrar lo que va pagando. */
+/* Pantalla de Crédito (en el código y la base de datos se llama fiado): quién debe, cuánto, qué se llevó, y registrar lo que va pagando. */
 (function () {
   "use strict";
   const V = window.Venta;
@@ -23,7 +23,7 @@
     try { d = await api("/api/clientes?q=" + encodeURIComponent(q)); } catch (e) { aviso(e.message, true); return; }
     if (n !== consulta) return;
     if (d.deben !== null) {
-      $("resumen").textContent = d.deben ? d.deben + (d.deben === 1 ? " cliente debe" : " clientes deben") : "Nadie debe nada";
+      $("resumen").textContent = d.deben ? d.deben + (d.deben === 1 ? " cliente con saldo" : " clientes con saldo") : "Ningún saldo pendiente";
       $("te-deben").hidden = !d.total;
       T.numHTML($("total-deben"), d.total || 0);
     }
@@ -38,15 +38,15 @@
     lista.replaceChildren();
     if (!clientes.length) {
       lista.appendChild(el("p", "vacio", $("filtro-texto").value.trim() ? "No hay clientes con ese nombre."
-        : filtro === "deben" ? "Nadie debe nada. Cuando prestes desde Vender, aquí aparece." : "Todavía no hay clientes."));
+        : filtro === "deben" ? "Ningún saldo pendiente. Las ventas a crédito que hagas desde Vender aparecen aquí." : "Todavía no hay clientes."));
       return;
     }
     for (const c of clientes) {
       const fila = el("button", "rw" + (elegido && elegido.id === c.id ? " sel" : ""));
       fila.setAttribute("role", "option");
       const n = el("span", "n");
-      n.append(el("b", "", c.nombre), el("small", "", c.telefono || (c.saldo > 0 ? "Tiene cuenta abierta" : "Al corriente")));
-      const tag = el("span", "tag " + (c.saldo > 0 ? "debe" : "ok"), c.saldo > 0 ? "debe " + V.pesos(c.saldo) : "no debe");
+      n.append(el("b", "", c.nombre), el("small", "", c.telefono || (c.saldo > 0 ? "Tiene saldo pendiente" : "Al corriente")));
+      const tag = el("span", "tag " + (c.saldo > 0 ? "debe" : "ok"), c.saldo > 0 ? "debe " + V.pesos(c.saldo) : "al corriente");
       fila.append(T.tile(c.nombre), n, tag);
       fila.onclick = () => elegir(c.id);
       lista.appendChild(fila);
@@ -68,7 +68,7 @@
     const d = $("detalle");
     d.replaceChildren();
     const v = el("div", "vacio-grande");
-    v.append(el("span", "", "Elige un cliente para ver cuánto debe y registrar lo que paga. Para prestar, cobra desde Vender y toca «No pagó: es préstamo»."));
+    v.append(el("span", "", txt("credito_ayuda")));
     d.appendChild(v);
   }
 
@@ -99,7 +99,7 @@
     tel.addEventListener("input", revisar);
     d.appendChild(ficha);
 
-    const guardar = el("button", "act off", nuevo ? "Dar de alta" : "Guardar nombre y teléfono");
+    const guardar = el("button", "act off", nuevo ? "Registrar cliente" : "Guardar nombre y teléfono");
     function revisar() {
       const cambio = nuevo ? nombre.value.trim() : (nombre.value.trim() !== c.nombre || tel.value.trim() !== (c.telefono || ""));
       guardar.classList.toggle("off", !cambio);
@@ -110,7 +110,7 @@
         const r = nuevo
           ? await api("/api/clientes", { nombre: nombre.value, telefono: tel.value || null })
           : await api("/api/clientes/" + c.id, { nombre: nombre.value, telefono: tel.value });
-        aviso(nuevo ? "«" + r.nombre + "» quedó dado de alta" : "Guardado");
+        aviso(nuevo ? "«" + r.nombre + "» quedó registrado" : "Guardado");
         elegido = r;
         nuevo = false;
         if (filtro === "deben" && r.saldo <= 0) cambiarFiltro("todos");
@@ -140,7 +140,7 @@
     // Cuánto debe
     const debe = el("div", "debe " + (c.saldo > 0 ? "si" : "no"));
     const izq = el("div");
-    izq.appendChild(el("div", "lbl", c.saldo > 0 ? "Debe" : "No debe nada"));
+    izq.appendChild(el("div", "lbl", c.saldo > 0 ? txt("credito_saldo") : "Sin saldo pendiente"));
     const num = el("div", "num");
     T.numHTML(num, c.saldo);
     izq.appendChild(num);
@@ -149,17 +149,17 @@
     if (ultimo) debe.appendChild(el("span", "ultimo", "Último pago: " + V.pesos(-ultimo.monto) + " · " + cuando(ultimo.cuando)));
     d.appendChild(debe);
 
-    // Abonar
+    // Registrar un pago
     if (c.saldo > 0) d.appendChild(cajaAbono(c));
 
     // Historial
     if (c.movimientos.length) {
-      d.appendChild(el("h4", "tit", "Lo que se ha llevado y lo que ha pagado"));
+      d.appendChild(el("h4", "tit", "Compras a crédito y pagos"));
       const lista = el("div", "movs");
       for (const m of c.movimientos) {
         const fila = el("div", "mov " + m.tipo);
         const izq2 = el("div");
-        const que = m.tipo === "cargo" ? "Se llevó" : m.tipo === "abono" ? (m.nota === "Pagó todo" ? "Pagó todo" : "Abonó") : "Venta cancelada";
+        const que = m.tipo === "cargo" ? "Compra a crédito" : m.tipo === "abono" ? (m.nota === "Pagó todo" ? "Liquidó todo" : "Pago") : "Venta cancelada";
         izq2.append(el("b", "", que), el("small", "", cuando(m.cuando) + (m.detalle ? " · " + m.detalle : "")));
         fila.append(izq2, el("span", "m", (m.monto > 0 ? "+" : "−") + V.pesos(Math.abs(m.monto))));
         lista.appendChild(fila);
@@ -195,13 +195,13 @@
     input.placeholder = "Otra cantidad";
     input.setAttribute("aria-label", "Cuánto pagó");
     monto.append(el("em", "", "$"), input);
-    const ok = el("button", "boton", "Abonar");
+    const ok = el("button", "boton", "Registrar");
     ok.type = "submit";
     const fila2 = el("div", "fila");
     fila2.append(monto, ok);
     if (fila.childNodes.length) caja.appendChild(fila);
     caja.appendChild(fila2);
-    const todo = el("button", "act", "Pagó todo · " + V.pesos(c.saldo));
+    const todo = el("button", "act", txt("credito_liquidar") + " · " + V.pesos(c.saldo));
     todo.type = "button";
     todo.onclick = () => abonar(c, null);
     caja.appendChild(todo);
@@ -220,7 +220,7 @@
     const datos = { operacion: T.nuevoId(), ...(monto === null ? { todo: true } : { monto: (monto / 100).toFixed(2) }) };
     try {
       const r = await api("/api/clientes/" + c.id + "/abonar", datos);
-      aviso(r.saldo ? "Abonó " + V.pesos(r.pago) + ". Le quedan " + V.pesos(r.saldo) + "." : "Pagó " + V.pesos(r.pago) + ". Ya no debe nada.");
+      aviso(r.saldo ? "Pago de " + V.pesos(r.pago) + " registrado. Saldo pendiente: " + V.pesos(r.saldo) + "." : "Pago de " + V.pesos(r.pago) + " registrado. Quedó al corriente.");
       T.bip(false);
       elegido = r;
       await cargar(true);
@@ -236,7 +236,7 @@
   async function quitarCliente(boton, c) {
     if (!armado) {
       boton.classList.add("seguro");
-      boton.textContent = "¿Seguro? Ya no saldrá para prestarle";
+      boton.textContent = "¿Seguro? " + txt("credito_ya_no");
       armado = setTimeout(() => { armado = null; boton.classList.remove("seguro"); boton.textContent = "Quitar de la lista"; }, 3500);
       return;
     }
@@ -244,7 +244,7 @@
     armado = null;
     try {
       await api("/api/clientes/" + c.id + "/quitar", {});
-      aviso("«" + c.nombre + "» ya no está en la lista. Su historia se queda guardada.");
+      aviso("«" + c.nombre + "» ya no está en la lista. Su historial se queda guardado.");
       elegido = null;
       pintarVacio();
       await cargar(false);
@@ -288,7 +288,7 @@
   T.montar({
     seccion: "fiado",
     alElegir: () => aviso("Para vender ese producto, abre Vender (abajo a la izquierda)."),
-    codigoNuevo: () => aviso("Ese código no está registrado. Dalo de alta en Vender o en Productos."),
+    codigoNuevo: () => aviso("Ese código no está registrado. Regístralo en Vender o en Productos."),
     escribirBusca: () => false,
     antesDeSalir: () => null,
   });

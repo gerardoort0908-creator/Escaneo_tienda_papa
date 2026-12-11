@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 import secrets
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import segno
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from tienda import productos
@@ -22,7 +24,7 @@ from .certificados import RutasCertificados, sello_en_der
 from .codigos import CodigoInvalido, normalizar
 from .escaneos import Escaneo, Pantallas, RegistroEscaneos, ahora_ms, mensaje_de, registro
 from .red import es_ip_local
-from . import fiado_caja, inventario, reportes_rutas, vender_celular
+from . import fiado_caja, inventario, negocio as negocio_mod, reportes_rutas, vender_celular
 from .vender import Celular, crear_rutas, error_de_tienda, producto_json
 
 ESTATICOS = Path(__file__).parent / "static"
@@ -124,9 +126,25 @@ def crear_app(config: Configuracion, bd: BaseDatos | None = None) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=ESTATICOS), name="static")
 
+    if bd is not None and bd.ruta != ":memory:":
+        carpeta_datos = Path(bd.ruta).parent
+    else:  # pruebas o solo escáner: nada se guarda junto al programa
+        carpeta_datos = Path(tempfile.mkdtemp(prefix="tienda-"))
+    negocio = negocio_mod.Negocio(carpeta_datos, ejemplo=config.ejemplo)
+    app.state.negocio = negocio
+    app.include_router(negocio_mod.crear_rutas(negocio, _exigir_local))
+
+    @app.get("/bienvenida", include_in_schema=False)
+    async def bienvenida(request: Request):
+        """Primera vez: nombre del negocio, giro y si vende a crédito. Después sirve para cambiarlos."""
+        _exigir_local(request)
+        return FileResponse(ESTATICOS / "bienvenida.html")
+
     @app.get("/", include_in_schema=False)
     async def inicio(request: Request):
         principal = "/vender" if bd is not None else "/pantalla"
+        if bd is not None and not negocio.configurado:
+            principal = "/bienvenida"
         destino = principal if _es_local(request.client.host if request.client else None) else "/celular"
         return RedirectResponse(destino)
 
@@ -231,7 +249,8 @@ def crear_app(config: Configuracion, bd: BaseDatos | None = None) -> FastAPI:
             registro.info("Escaneo %s %s (%s)", escaneo.id, codigo, formato)
             mensaje = mensaje_de(escaneo)
             if bd is not None:
-                producto = productos.por_codigo(bd, codigo)
+                # En otro hilo: si la base está ocupada (un reporte grande), el servidor no se congela.
+                producto = await run_in_threadpool(productos.por_codigo, bd, codigo)
                 mensaje["producto"] = producto_json(producto) if producto else None
             await estado.pantallas.avisar(mensaje)
         return {"id": entrada.id, "codigo": codigo, "duplicado": not nuevo, "pantallas": estado.pantallas.cuantas}

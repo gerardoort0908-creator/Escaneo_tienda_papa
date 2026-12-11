@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/inventario.css">
 <link rel="stylesheet" href="/static/reportes.css">
+<script src="/negocio.js"></script>
 </head>
 <body>
 <div class="app" id="app">
@@ -56,7 +57,7 @@
     <section class="fila-listas">
       <div class="tarjeta glass"><div class="t-cab"><h3>Hay que comprar</h3><a class="ver" href="/productos?filtro=acabados">Ver en Productos</a></div><div class="lista" id="faltan"></div></div>
       <div class="tarjeta glass"><div class="t-cab"><h3>No se vendió nada</h3><span class="sub chica">dinero parado</span></div><div class="lista" id="parado"></div></div>
-      <div class="tarjeta glass"><div class="t-cab"><h3>Quién te debe</h3><a class="ver" href="/fiado">Ver Préstamos</a></div><div class="lista" id="deben"></div></div>
+      <div class="tarjeta glass"><div class="t-cab"><h3 data-t="credito_reporte">Saldos pendientes</h3><a class="ver" href="/fiado" data-t="credito_ver">Ver Crédito</a></div><div class="lista" id="deben"></div></div>
     </section>
 
     <section class="tarjeta glass todas" id="todas">

@@ -12,7 +12,9 @@ from tienda.nucleo import dinero
 from tienda.nucleo.base_datos import BaseDatos
 from tienda.nucleo.errores import DatoInvalido
 
-from .vender import Recibos, producto_json
+from tienda.operaciones import una_vez
+
+from .vender import producto_json
 
 FILTROS = ("todos", "acabando", "acabados", "desactivados")
 
@@ -33,6 +35,7 @@ def _dinero(texto: str | None, *, permitir_cero: bool = False) -> int | None:
 
 
 class Alta(BaseModel):
+    operacion: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     nombre: str = Field(min_length=1, max_length=80)
     precio: str = Field(min_length=1, max_length=20, description="pesos cerrados, como se escribe")
     costo: str = Field(default="0", max_length=20, description="con centavos si hace falta")
@@ -72,22 +75,24 @@ def detalle(bd: BaseDatos, p: P.Producto) -> dict:
 
 def crear_rutas(bd: BaseDatos, exigir_local: Callable[[Request], None]) -> APIRouter:
     rutas = APIRouter(dependencies=[Depends(exigir_local)])
-    llegadas = Recibos()
 
     @rutas.get("/api/inventario")
     def lista(q: str = "", filtro: str = "todos"):
         if filtro not in FILTROS:
             raise DatoInvalido("Filtro desconocido")
-        todos = P.buscar(bd, q[:80], incluir_inactivos=filtro == "desactivados", limite=1000)
-        if filtro == "desactivados":
-            todos = [p for p in todos if not p.activo]
-        elif filtro in ("acabando", "acabados"):
-            buscado = "acabando" if filtro == "acabando" else "acabado"
-            todos = [p for p in todos if nivel(p) == buscado]
+        # Sin tope de 1,000: una ferretería puede tener muchos más productos.
+        activos = P.buscar(bd, limite=1_000_000)
         cuenta = {"acabando": 0, "acabado": 0}
-        for p in P.buscar(bd, limite=100_000):
+        for p in activos:
             if nivel(p) in cuenta:
                 cuenta[nivel(p)] += 1
+        if filtro == "desactivados":
+            todos = [p for p in P.buscar(bd, q[:80], incluir_inactivos=True, limite=1_000_000) if not p.activo]
+        else:
+            todos = P.buscar(bd, q[:80], limite=1_000_000) if q.strip() else activos
+            if filtro in ("acabando", "acabados"):
+                buscado = "acabando" if filtro == "acabando" else "acabado"
+                todos = [p for p in todos if nivel(p) == buscado]
         return {
             "productos": [{**producto_json(p), "nivel": nivel(p)} for p in todos],
             "acabando": cuenta["acabando"], "acabados": cuenta["acabado"],
@@ -99,10 +104,13 @@ def crear_rutas(bd: BaseDatos, exigir_local: Callable[[Request], None]) -> APIRo
 
     @rutas.post("/api/inventario")
     def alta(a: Alta):
-        nuevo = P.crear(bd, nombre=a.nombre, precio_venta=dinero.a_centavos(a.precio), unidad=a.unidad,
-                        codigo=a.codigo or None, costo=dinero.a_centavos(a.costo, permitir_cero=True),
-                        minimo=a.minimo)
-        return detalle(bd, P.obtener(bd, nuevo))
+        def hacer() -> dict:
+            nuevo = P.crear(bd, nombre=a.nombre, precio_venta=dinero.a_centavos(a.precio), unidad=a.unidad,
+                            codigo=a.codigo or None, costo=dinero.a_centavos(a.costo, permitir_cero=True),
+                            minimo=a.minimo)
+            return detalle(bd, P.obtener(bd, nuevo))
+
+        return una_vez(bd, a.operacion, hacer)
 
     @rutas.post("/api/inventario/{producto_id}")
     def cambiar(producto_id: int, c: Cambios):
@@ -132,14 +140,13 @@ def crear_rutas(bd: BaseDatos, exigir_local: Callable[[Request], None]) -> APIRo
 
     @rutas.post("/api/mercancia")
     def llego(l: Llegada):
-        previo = llegadas.ya(l.operacion)
-        if previo is not None:
-            return previo
         nota = " ".join((l.nota or "").split()) or None
-        P.registrar_llegada(bd, [P.Llegada(r.producto_id, r.cantidad, r.costo) for r in l.renglones], nota)
-        hecho = {"renglones": len(l.renglones),
-                 "productos": [producto_json(P.obtener(bd, r.producto_id)) for r in l.renglones]}
-        llegadas.guardar(l.operacion, hecho)
-        return hecho
+
+        def hacer() -> dict:
+            P.registrar_llegada(bd, [P.Llegada(r.producto_id, r.cantidad, r.costo) for r in l.renglones], nota)
+            return {"renglones": len(l.renglones),
+                    "productos": [producto_json(P.obtener(bd, r.producto_id)) for r in l.renglones]}
+
+        return una_vez(bd, l.operacion, hacer)
 
     return rutas

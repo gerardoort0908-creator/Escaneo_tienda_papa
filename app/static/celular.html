@@ -11,6 +11,7 @@
 <link id="manifiesto" rel="manifest" href="/celular.webmanifest">
 <link rel="stylesheet" href="/static/celular.css">
 <title>Tienda</title>
+<script src="/negocio.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -26,7 +27,7 @@
 <div class="arriba">
   <div class="marca">
     <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="marca" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4DDA6"/><stop offset="1" stop-color="#B8924A"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#marca)"/><path d="M7 13h18l-2-5H9z" fill="#2A1E08"/><path d="M7 13c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3" fill="none" stroke="#2A1E08" stroke-width="1.4" opacity=".85"/><path d="M9 17v7h14v-7M14 24v-4h4v4" fill="none" stroke="#2A1E08" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/></svg>
-    <b>Tu tienda</b>
+    <b data-negocio>Mi negocio</b>
     <div id="estado" class="estado" role="status"><i></i><span id="estado-tx">Buscando la PC…</span></div>
   </div>
   <p id="estado-sub" class="estado-sub"></p>
@@ -93,7 +94,7 @@
   <button class="btn verde ancho" id="camara-listo">Listo</button>
 </div>
 
-<div id="pasaron" class="pasaron oculto"><div><span class="ok"><svg class="ic"><use href="#i-ok"/></svg></span><b id="pasaron-tx"></b><small>Ya cuentan en el inventario, en Reportes y en el Corte de caja.</small></div></div>
+<div id="pasaron" class="pasaron oculto"><div><span class="ok"><svg class="ic"><use href="#i-ok"/></svg></span><b id="pasaron-tx"></b><small>Ya cuentan en el inventario, en Reportes y en el Cierre de caja.</small></div></div>
 
 <script src="/static/vendor/zxing-0.21.3.min.js"></script>
 <script src="/static/logica.js"></script>

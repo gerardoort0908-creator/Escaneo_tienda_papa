@@ -2,9 +2,9 @@
 // Abre lo guardado al instante y, si la compu contesta, se actualiza para la próxima vez.
 // Si la PC cambió de dirección en el WiFi, la app la busca y nos avisa dónde quedó
 // (mensaje "pc"): de ahí traemos las actualizaciones, porque la dirección vieja ya no contesta.
-const CAJA = "tienda-celular-v4";
+const CAJA = "tienda-celular-v5";
 const CAJA_PC = "tienda-celular-pc"; // dónde está la PC ahora (no se borra al actualizar)
-const APP = ["/celular", "/static/celular.js", "/static/celular.css", "/static/celular-icono.png",
+const APP = ["/celular", "/negocio.js", "/static/celular.js", "/static/celular.css", "/static/celular-icono.png",
   "/static/vendor/hanken-grotesk.woff2", "/static/logica.js", "/static/lector.js",
   "/static/vendor/zxing-0.21.3.min.js"];
 

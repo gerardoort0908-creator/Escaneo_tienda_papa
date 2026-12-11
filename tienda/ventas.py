@@ -217,6 +217,17 @@ def efectivo_entre(bd: BaseDatos, desde: str, hasta: str | None) -> int:
         ).fetchone()[0]
 
 
+def devoluciones_entre(bd: BaseDatos, desde: str, hasta: str | None) -> int:
+    """Efectivo que se regresó en ese rango de horas por cancelar ventas de un turno ANTERIOR.
+
+    (Si la venta y la cancelación son del mismo turno, la venta simplemente ya no cuenta.)"""
+    with bd.lectura() as con:
+        return con.execute(
+            "SELECT COALESCE(SUM(total), 0) FROM ventas WHERE forma_pago = 'efectivo' AND estado = 'cancelada'"
+            " AND cuando < ? AND cancelada >= ? AND (? IS NULL OR cancelada < ?)", (desde, desde, hasta, hasta),
+        ).fetchone()[0]
+
+
 def _guardar(bd: BaseDatos, con: sqlite3.Connection, cuenta: Cuenta, forma_pago: str, *,
              recibido: int | None = None, cambio: int | None = None, cliente_id: int | None = None,
              cuando: str | None = None) -> int:

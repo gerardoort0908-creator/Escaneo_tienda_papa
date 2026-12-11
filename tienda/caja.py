@@ -28,10 +28,11 @@ class Resumen:
     ventas_efectivo: int
     abonos: int
     retiros: int
+    devoluciones: int = 0  # ventas de un turno anterior que se cancelaron (y se regresó el dinero) en este
 
     @property
     def esperado(self) -> int:
-        return self.fondo + self.ventas_efectivo + self.abonos - self.retiros
+        return self.fondo + self.ventas_efectivo + self.abonos - self.retiros - self.devoluciones
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,7 @@ def abrir(bd: BaseDatos, fondo: int) -> int:
     dinero.validar_centavos(fondo, permitir_cero=True)
     with bd.transaccion() as con:
         if _abierto(con):
-            raise NoPermitido("La caja ya está abierta; primero haz el corte")
+            raise NoPermitido("La caja ya está abierta; primero haz el cierre de caja")
         corte_id = con.execute("INSERT INTO cortes (abierto, fondo) VALUES (?, ?)",
                                (reloj.texto(), fondo)).lastrowid
     _log.info("Caja abierta (corte %d) con fondo %s", corte_id, dinero.formatear(fondo))
@@ -80,6 +81,7 @@ def resumen(bd: BaseDatos, hasta: str | None = None) -> Resumen:
         ventas.efectivo_entre(bd, corte["abierto"], hasta),
         fiado.abonos_entre(bd, corte["abierto"], hasta),
         retiros,
+        ventas.devoluciones_entre(bd, corte["abierto"], hasta),
     )
 
 

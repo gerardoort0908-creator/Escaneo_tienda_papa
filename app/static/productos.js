@@ -142,8 +142,8 @@
       precios.appendChild(f);
       return input;
     };
-    const costo = campo("", "Te cuesta", "d-costo", p.costo ? V.pesos(p.costo).slice(1) : "", kg ? "el kilo" : "cada uno");
-    const precio = campo("vende", "Lo vendes en", "d-precio", p.precio ? V.pesos(p.precio).slice(1) : "", kg ? "el kilo · sin centavos" : "cada uno · sin centavos");
+    const costo = campo("", "Te cuesta", "d-costo", p.costo ? V.pesos(p.costo).slice(1) : "", kg ? "por kg" : "cada uno");
+    const precio = campo("vende", "Lo vendes en", "d-precio", p.precio ? V.pesos(p.precio).slice(1) : "", kg ? "por kg · sin centavos" : "cada uno · sin centavos");
     d.appendChild(precios);
 
     const gana = el("div", "gain");
@@ -157,9 +157,9 @@
     const izq = el("div");
     const cuanto = el("div", "cuanto", modoNuevo ? "0" : (kg ? V.cantidadTexto(p.existencia, "kg").replace(" kg", "") : String(p.existencia)));
     cuanto.appendChild(el("small", "", kg ? "kg" : (p.existencia === 1 ? "pieza" : "piezas")));
-    izq.append(el("div", "lbl", modoNuevo ? "Hay ahora (se suma en Llegó mercancía)" : "Hay ahora · " + nivel.texto), cuanto);
+    izq.append(el("div", "lbl", modoNuevo ? "Hay ahora (se suma en " + txt("entrada_titulo") + ")" : "Hay ahora · " + nivel.texto), cuanto);
     if (!modoNuevo) {
-      const llegaron = el("button", "sumar", kg ? "+ Llegaron kilos" : "+ Llegaron piezas");
+      const llegaron = el("button", "sumar", "+ " + txt(kg ? "entrada_agregar_kilos" : "entrada_agregar_piezas"));
       llegaron.id = "d-llegaron";
       llegaron.onclick = () => abrirLlegada(d, p);
       izq.appendChild(llegaron);
@@ -254,10 +254,11 @@
         if (modoNuevo) {
           elegido = await api("/api/inventario", {
             nombre: v.nombre, precio: v.precio, costo: costoTexto, unidad: p.unidad, codigo: v.codigo || null, minimo,
+            operacion: modoNuevo.operacion,
           });
           modoNuevo = null;
           borrador = null;
-          aviso("«" + elegido.nombre + "» quedó registrado. Súmale piezas en Llegó mercancía.");
+          aviso("«" + elegido.nombre + "» quedó registrado. Agrega sus existencias en " + txt("entrada_titulo") + ".");
         } else {
           elegido = await api("/api/inventario/" + p.id, {
             nombre: v.nombre, precio: v.precio, costo: costoTexto, codigo: v.codigo, minimo,
@@ -344,7 +345,7 @@
     const capa = el("div", "capa");
     const panel = el("form", "panel glass llegada");
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", "Llegaron piezas");
+    panel.setAttribute("aria-label", txt("entrada_agregar_piezas"));
     const titulo = el("h3", "", p.nombre);
     const sub = el("p", "sub", "Hay " + T.existenciaTexto(p.existencia, p.unidad) + ". Escribe lo que llegó y se suma.");
     const cant = el("input");
@@ -438,7 +439,7 @@
   }
 
   function nuevo(codigo) {
-    modoNuevo = { codigo: codigo || "", unidad: "pieza" };
+    modoNuevo = { codigo: codigo || "", unidad: "pieza", operacion: T.nuevoId() };
     borrador = null;
     pintarLista();
     pintarDetalle();

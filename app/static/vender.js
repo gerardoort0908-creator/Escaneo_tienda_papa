@@ -262,8 +262,8 @@
   // ------------------------------------------------------------ fiado
 
   $("fiar").onclick = () => {
-    if (!pago || ocupado) return;
-    T.abrirClientes({ titulo: "¿A quién se le presta?", sub: "Total " + V.pesos(pago.total), alElegir: fiarA });
+    if (!pago || ocupado || !window.NEGOCIO.credito) return;
+    T.abrirClientes({ titulo: txt("credito_a_quien"), sub: "Total " + V.pesos(pago.total), alElegir: fiarA });
   };
 
   async function fiarA(cliente) {
@@ -274,9 +274,9 @@
       const r = await api("/api/ventas/fiar", datos);
       ultimaVenta = r.venta_id;
       numHTML($("d-cambio"), r.total);
-      $("d-lbl").textContent = "Se le prestó a " + r.cliente.nombre;
+      $("d-lbl").textContent = "Venta a crédito para " + r.cliente.nombre;
       const dale = $("d-dale");
-      dale.replaceChildren(el("span", "lead", "Ahora debe"), el("b", "debe-total", V.pesos(r.cliente.saldo)), el("span", "lead", "en total"));
+      dale.replaceChildren(el("span", "lead", "Saldo pendiente"), el("b", "debe-total", V.pesos(r.cliente.saldo)), el("span", "lead", "en total"));
       terminarVenta();
     } catch (error) {
       aviso(error.message, true);

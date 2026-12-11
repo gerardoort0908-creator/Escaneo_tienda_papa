@@ -12,13 +12,17 @@
     ["#7FE0D0", "#17806F"], ["#F6D58E", "#C9963C", 1],
   ];
 
+  // /negocio.js (nombre, textos y billetes del negocio) se carga antes; si faltara, lo mínimo.
+  const N = window.NEGOCIO || { nombre: "", credito: true, configurado: true, textos: {} };
+  const txt = window.txt || ((k) => k);
+  if (!N.configurado && location.pathname !== "/bienvenida") location.replace("/bienvenida");
   const SECCIONES = [
-    ["vender", "/vender", "Vender", '<path d="M3 5h2l2.2 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.5L20.5 8H6.2"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/>'],
-    ["mercancia", "/mercancia", "Llegó mercancía", '<path d="M3 8.5 12 4l9 4.5v7L12 20l-9-4.5z"/><path d="M3 8.5 12 13l9-4.5M12 13v7"/>'],
-    ["productos", "/productos", "Productos", '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8v8M11 8v8M14 8v8M16.5 8v8"/>'],
-    ["fiado", "/fiado", "Préstamos", '<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>'],
-    ["caja", "/caja", "Corte de caja", '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M7 9V5h10v4M3 14h18"/><path d="M10 6.8h4"/>'],
-    ["reportes", "/reportes", "Reportes", '<path d="M4 20V10M10 20V4M16 20v-7"/>'],
+    ["vender", "/vender", txt("menu_vender"), '<path d="M3 5h2l2.2 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.5L20.5 8H6.2"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/>'],
+    ["mercancia", "/mercancia", txt("menu_entrada"), '<path d="M3 8.5 12 4l9 4.5v7L12 20l-9-4.5z"/><path d="M3 8.5 12 13l9-4.5M12 13v7"/>'],
+    ["productos", "/productos", txt("menu_productos"), '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8v8M11 8v8M14 8v8M16.5 8v8"/>'],
+    ["fiado", "/fiado", txt("menu_credito"), '<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>'],
+    ["caja", "/caja", txt("menu_caja"), '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M7 9V5h10v4M3 14h18"/><path d="M10 6.8h4"/>'],
+    ["reportes", "/reportes", txt("menu_reportes"), '<path d="M4 20V10M10 20V4M16 20v-7"/>'],
   ];
 
   const LUPA = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>';
@@ -28,7 +32,7 @@
   <header class="top">
     <span class="brand">
       <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="marca" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4DDA6"/><stop offset="1" stop-color="#B8924A"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#marca)"/><path d="M7 13h18l-2-5H9z" fill="#2A1E08"/><path d="M7 13c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3" fill="none" stroke="#2A1E08" stroke-width="1.4" opacity=".85"/><path d="M9 17v7h14v-7M14 24v-4h4v4" fill="none" stroke="#2A1E08" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/></svg>
-      Tu tienda
+      <a class="nombre-negocio" href="/bienvenida" title="Cambiar el nombre o los datos del negocio" data-negocio></a>
     </span>
     <span class="aviso-ejemplo" id="aviso-ejemplo" hidden>Modo de práctica: nada de esto es real</span>
     <span class="r">
@@ -131,7 +135,7 @@
   }
 
   function precioTexto(p) {
-    return V.pesos(p.precio) + (p.unidad === "kg" ? " el kilo" : " c/u");
+    return V.pesos(p.precio) + (p.unidad === "kg" ? " por kg" : " c/u");
   }
 
   /** Existencia en palabras: "24 piezas", "1 pieza", "22½ kg". */
@@ -172,10 +176,20 @@
     const opciones = datos === undefined ? {} : {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos),
     };
-    const r = await fetch(ruta, opciones);
+    let r;
+    try {
+      r = await fetch(ruta, opciones);
+    } catch {
+      // Sin respuesta del programa (se cerró o se reinició la computadora).
+      const error = new Error("El programa no contesta. Ciérralo, vuelve a abrirlo y revisa si quedó guardado antes de repetirlo.");
+      error.estado = 0;
+      throw error;
+    }
     const cuerpo = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const detalle = typeof cuerpo.detail === "string" ? cuerpo.detail : "Revisa los datos e intenta otra vez.";
+      const detalle = typeof cuerpo.detail === "string" ? cuerpo.detail
+        : r.status >= 500 ? "Algo falló al guardar. Intenta otra vez; si se repite, cierra y vuelve a abrir el programa."
+        : "Revisa los datos e intenta otra vez.";
       const error = new Error(detalle);
       error.estado = r.status;
       throw error;
@@ -266,11 +280,13 @@
   let altaConCosto = false;
 
   /** Abre la ventanita. `alGuardar(producto, costoCentavos)` recibe lo que se dio de alta. */
+  let opAlta = "";
   function abrirAlta(codigo, { conCosto = false, sub = "", boton = "Guardar", alGuardar }) {
     bip(true);
     codigoAlta = codigo;
     altaLista = alGuardar;
     altaConCosto = conCosto;
+    opAlta = nuevoId(); // el mismo en cada intento: un doble clic no registra dos veces
     $("alta-codigo").textContent = codigo ? "Código " + codigo : "";
     $("alta-sub").textContent = sub;
     $("alta-si").textContent = boton;
@@ -285,8 +301,8 @@
   function unidadDeAlta(u) {
     unidadAlta = u;
     $("alta-unidad").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.u === u));
-    $("alta-precio").placeholder = u === "kg" ? "precio del kilo" : "";
-    $("alta-costo").placeholder = u === "kg" ? "costo del kilo" : "";
+    $("alta-precio").placeholder = u === "kg" ? "precio por kg" : "";
+    $("alta-costo").placeholder = u === "kg" ? "costo por kg" : "";
   }
 
   async function guardarAlta(e) {
@@ -304,6 +320,7 @@
     try {
       const p = await api("/api/inventario", {
         nombre: $("alta-nombre").value, precio, costo: (costo / 100).toFixed(2), unidad: unidadAlta, codigo: codigoAlta,
+        operacion: opAlta,
       });
       cerrarCapa("alta");
       aviso("«" + p.nombre + "» quedó registrado");
@@ -357,10 +374,10 @@
       const n = el("span", "n");
       if (c.nuevo) {
         const mas = el("span", "tile mas", "+");
-        n.append(el("b", "", "Cliente nuevo: " + c.nuevo), el("small", "", "Se da de alta y se le presta"));
+        n.append(el("b", "", "Cliente nuevo: " + c.nuevo), el("small", "", "Se registra y la venta queda a su nombre"));
         fila.append(mas, n, el("span", "p", ""));
       } else {
-        n.append(el("b", "", c.nombre), el("small", "", c.telefono || (c.saldo > 0 ? "Tiene cuenta abierta" : "No debe nada")));
+        n.append(el("b", "", c.nombre), el("small", "", c.telefono || (c.saldo > 0 ? "Tiene saldo pendiente" : "Sin saldo pendiente")));
         fila.append(tile(c.nombre), n, el("span", "p" + (c.saldo > 0 ? " debe" : ""), c.saldo > 0 ? "debe " + V.pesos(c.saldo) : "—"));
       }
       fila.onclick = () => elegirCliente(i);
@@ -431,6 +448,7 @@
   function pintarDock(actual) {
     const dock = $("dock");
     for (const [clave, ruta, nombre, icono] of SECCIONES) {
+      if (clave === "fiado" && !N.credito && actual !== "fiado") continue;
       const a = el(ruta ? "a" : "span", clave === actual ? "on" : "");
       a.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icono}</svg>`;
       a.appendChild(document.createTextNode(nombre));
@@ -486,6 +504,7 @@
     config = opciones;
     const app = $("app");
     app.insertAdjacentHTML("afterbegin", MARCO);
+    app.querySelector(".nombre-negocio").textContent = N.nombre;
     app.insertAdjacentHTML("beforeend", CAPAS);
     pintarDock(opciones.seccion);
 

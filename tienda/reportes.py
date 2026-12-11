@@ -121,23 +121,45 @@ def cortes_entre(bd: BaseDatos, desde: date, hasta: date) -> list[dict]:
     return [dict(f) for f in filas]
 
 
-def lista_de_ventas(bd: BaseDatos, desde: date, hasta: date) -> list[dict]:
-    """Cada venta del periodo con lo que se llevó (también las canceladas), en el orden en que se hicieron."""
+def lista_de_ventas(bd: BaseDatos, desde: date, hasta: date, *, recientes_primero: bool = False,
+                    saltar: int = 0, cuantas: int | None = None) -> list[dict]:
+    """Cada venta del periodo con lo que se llevó (también las canceladas).
+
+    Sin `cuantas` trae todas, en el orden en que se hicieron. Con `cuantas` trae una
+    página (para un año con decenas de miles de ventas, la pantalla las pide de a poco)."""
     inicio, fin = _rango(desde, hasta)
+    orden = "DESC" if recientes_primero else "ASC"
     with bd.lectura() as con:
         filas = con.execute(
             "SELECT v.id, v.cuando, v.forma_pago, v.total, v.estado, v.motivo_cancel AS motivo,"
             " c.nombre AS cliente, vc.celular"
             " FROM ventas v LEFT JOIN clientes c ON c.id = v.cliente_id"
             " LEFT JOIN ventas_celular vc ON vc.venta_id = v.id"
-            " WHERE v.cuando >= ? AND v.cuando < ? ORDER BY v.cuando, v.id", (inicio, fin),
+            f" WHERE v.cuando >= ? AND v.cuando < ? ORDER BY v.cuando {orden}, v.id {orden} LIMIT ? OFFSET ?",
+            (inicio, fin, -1 if cuantas is None else cuantas, saltar),
         ).fetchall()
+        if not filas:
+            return []
         renglones: dict[int, list[dict]] = {}
-        for r in con.execute(
-            "SELECT l.venta_id, l.nombre, l.unidad, l.cantidad, l.subtotal FROM venta_lineas l"
-            " JOIN ventas v ON v.id = l.venta_id WHERE v.cuando >= ? AND v.cuando < ? ORDER BY l.id",
-            (inicio, fin),
-        ):
-            renglones.setdefault(r["venta_id"], []).append(
-                {"nombre": r["nombre"], "unidad": r["unidad"], "cantidad": r["cantidad"], "subtotal": r["subtotal"]})
+        if cuantas is None:
+            consulta = ("SELECT l.venta_id, l.nombre, l.unidad, l.cantidad, l.subtotal FROM venta_lineas l"
+                        " JOIN ventas v ON v.id = l.venta_id WHERE v.cuando >= ? AND v.cuando < ? ORDER BY l.id")
+            valores: tuple = (inicio, fin)
+        else:
+            ids = [f["id"] for f in filas]
+            consulta = ("SELECT venta_id, nombre, unidad, cantidad, subtotal FROM venta_lineas"
+                        f" WHERE venta_id IN ({','.join('?' * len(ids))}) ORDER BY id")
+            valores = tuple(ids)
+        for venta_id, nombre, unidad, cantidad, sub in con.execute(consulta, valores).fetchall():
+            lista = renglones.get(venta_id)
+            if lista is None:
+                lista = renglones[venta_id] = []
+            lista.append({"nombre": nombre, "unidad": unidad, "cantidad": cantidad, "subtotal": sub})
     return [{**dict(f), "renglones": renglones.get(f["id"], [])} for f in filas]
+
+
+def cuantas_ventas(bd: BaseDatos, desde: date, hasta: date) -> int:
+    """Todas las ventas del periodo, también las canceladas (para la lista por páginas)."""
+    inicio, fin = _rango(desde, hasta)
+    with bd.lectura() as con:
+        return con.execute("SELECT COUNT(*) FROM ventas WHERE cuando >= ? AND cuando < ?", (inicio, fin)).fetchone()[0]

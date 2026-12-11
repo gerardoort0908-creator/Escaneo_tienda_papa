@@ -35,6 +35,9 @@ def cobro(renglones, recibido, total, operacion="operacion-0001"):
 # ---------------------------------------------------------------- páginas y permisos
 
 def test_la_compu_abre_vender(compu):
+    # La primera vez pide los datos del negocio; después abre directo en Vender.
+    assert compu.get("/", follow_redirects=False).headers["location"] == "/bienvenida"
+    assert compu.post("/api/negocio", json={"nombre": "Panadería Luna", "giro": "panaderia", "credito": True}).status_code == 200
     assert compu.get("/", follow_redirects=False).headers["location"] == "/vender"
     r = compu.get("/vender")
     assert r.status_code == 200 and "Escanea un producto" in r.text
@@ -185,5 +188,5 @@ def test_los_ejemplos_traen_clientes_con_fiado(bd):
     ejemplo.cargar(bd)
     assert len(fiado.buscar(bd)) == 4
     deben = {c.nombre: c.saldo for c in fiado.deudores(bd)}
-    assert deben == {"Doña Lupe": 2 * 2900 + 5200 + 4500 - 5000, "Don Beto (el de la esquina)": 3 * 2200 + 2 * 1900,
-                     "Mari": 3800}
+    assert deben == {"Ana López": 2 * 2900 + 5200 + 4500 - 5000, "Carlos Ruiz": 3 * 2200 + 2 * 1900,
+                     "María Torres": 3800}

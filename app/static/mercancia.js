@@ -1,4 +1,4 @@
-/* Pantalla de Llegó mercancía: escanear lo que llegó, cuántos son y cuánto costó; se suma al inventario. */
+/* Pantalla de Entrada de mercancía: escanear lo que llegó, cuántos son y cuánto costó; se suma al inventario. */
 (function () {
   "use strict";
   const V = window.Venta;
@@ -138,7 +138,7 @@
     alElegir: agregar,
     codigoNuevo: (codigo) => T.abrirAlta(codigo, {
       conCosto: true,
-      sub: "Dalo de alta y se agrega a lo que llegó.",
+      sub: "Regístralo y se agrega a lo que llegó.",
       boton: "Guardar y agregar",
       alGuardar: (p, costo) => agregar({ ...p, costo }),
     }),

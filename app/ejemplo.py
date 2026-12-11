@@ -32,9 +32,9 @@ PRODUCTOS = [
 
 # cliente, teléfono, lo que se llevó fiado [(producto, cantidad)], abono en pesos
 CLIENTES = [
-    ("Doña Lupe", "55 1234 5678", [("Leche Lala entera 1 L", 2), ("Pan Bimbo grande", 1), ("Huevo blanco", 1000)], 50),
-    ("Don Beto (el de la esquina)", None, [("Coca-Cola 600 ml", 3), ("Sabritas Original 45 g", 2)], 0),
-    ("Mari", None, [("Frijol negro 1 kg", 1)], 0),
+    ("Ana López", "55 1234 5678", [("Leche Lala entera 1 L", 2), ("Pan Bimbo grande", 1), ("Huevo blanco", 1000)], 50),
+    ("Carlos Ruiz", None, [("Coca-Cola 600 ml", 3), ("Sabritas Original 45 g", 2)], 0),
+    ("María Torres", None, [("Frijol negro 1 kg", 1)], 0),
 ]
 
 
@@ -92,7 +92,7 @@ def _clientes(bd: BaseDatos) -> None:
             ventas.vender_fiado(bd, pedidos, cliente)
         if abono:
             fiado.abonar(bd, cliente, abono * 100)
-    fiado.crear_cliente(bd, "Sra. Carmen", None)
+    fiado.crear_cliente(bd, "Carmen Díaz", None)
 
 
 def _productos(bd: BaseDatos) -> int:

@@ -9,8 +9,10 @@ se borran: el SAT pide conservar los registros 5 años.
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
-from datetime import date
+import threading
+from datetime import date, datetime
 from pathlib import Path
 
 from . import registro
@@ -89,3 +91,59 @@ def listar(carpeta: Path) -> list[Path]:
     if not carpeta.exists():
         return []
     return sorted(carpeta.glob("tienda-*.sqlite"))
+
+
+def vigilar(bd: BaseDatos, carpeta: Path, cada_s: float = 1800) -> threading.Event:
+    """Si el programa se queda abierto varios días, el respaldo del día se hace igual:
+    cada media hora revisa si ya hay uno de hoy. Regresa un aviso para detenerlo."""
+    alto = threading.Event()
+
+    def revisar() -> None:
+        while not alto.wait(cada_s):
+            try:
+                respaldos_al_dia(bd, carpeta)
+            except Exception:  # queda en respaldos.log; se reintenta en la siguiente vuelta
+                pass
+
+    threading.Thread(target=revisar, name="respaldos", daemon=True).start()
+    return alto
+
+
+# ---------------------------------------------------------------- recuperar un respaldo
+
+def describir(ruta: Path) -> dict:
+    """Lo que trae un respaldo, para elegir cuál recuperar: ventas, productos y la última venta."""
+    con = sqlite3.connect(ruta.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        ventas, ultima = con.execute("SELECT COUNT(*), MAX(cuando) FROM ventas").fetchone()
+        productos = con.execute("SELECT COUNT(*) FROM productos WHERE activo = 1").fetchone()[0]
+    finally:
+        con.close()
+    return {"archivo": ruta.name, "ventas": ventas, "ultima_venta": ultima, "productos": productos}
+
+
+def recuperar(respaldo: Path, carpeta_datos: Path, archivo: str = "tienda.sqlite") -> Path:
+    """Pone un respaldo en lugar de la base actual. El programa debe estar CERRADO.
+
+    Nada se pierde: la base actual se guarda primero en datos/respaldos/antes-de-recuperar/
+    (por si uno se equivocó de respaldo). Regresa dónde quedó guardada la base anterior."""
+    if not copia_sana(respaldo):
+        raise RespaldoDanado("Ese respaldo está dañado; elige otro")
+    actual = carpeta_datos / archivo
+    apartado = carpeta_datos / "respaldos" / "antes-de-recuperar" / f"tienda-{datetime.now():%Y-%m-%d-%H%M%S}"
+    apartado.mkdir(parents=True, exist_ok=True)
+    for extra in ("", "-wal", "-shm"):  # la base y sus dos archivos de trabajo, si existen
+        origen = actual.with_name(actual.name + extra)
+        if origen.exists():
+            shutil.copy2(origen, apartado / origen.name)
+    temporal = actual.with_name(f".{archivo}.recuperando")
+    shutil.copy2(respaldo, temporal)
+    try:
+        for extra in ("-wal", "-shm"):
+            actual.with_name(actual.name + extra).unlink(missing_ok=True)
+        os.replace(temporal, actual)
+    except OSError:  # en Windows: el programa sigue abierto y tiene el archivo tomado
+        temporal.unlink(missing_ok=True)
+        raise
+    _log.warning("Se recuperó el respaldo %s; la base anterior quedó en %s", respaldo.name, apartado)
+    return apartado

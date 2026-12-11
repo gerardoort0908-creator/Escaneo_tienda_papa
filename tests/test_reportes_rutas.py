@@ -98,9 +98,9 @@ def test_excel(compu, dia_con_ventas):
     r = compu.get("/api/reportes/excel", params={"desde": HOY, "hasta": HOY})
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
     libro = load_workbook(io.BytesIO(r.content))
-    assert libro.sheetnames == ["Resumen", "Por hora", "Más vendidos", "Ventas", "Por acabarse", "Préstamos"]
+    assert libro.sheetnames == ["Resumen", "Por hora", "Más vendidos", "Ventas", "Por acabarse", "Crédito"]
     resumen = {f[0]: f[1] for f in libro["Resumen"].iter_rows(min_row=4, values_only=True)}
-    assert resumen["Vendiste"] == 111 and resumen["Se prestó"] == 45 and resumen["Te deben hoy (todos)"] == 25
+    assert resumen["Vendiste"] == 111 and resumen["Vendido a crédito"] == 45 and resumen["Saldo pendiente de crédito (todos)"] == 25
     filas = list(libro["Ventas"].iter_rows(min_row=2, values_only=True))
     assert [(f[2], f[3], f[4], f[5]) for f in filas] == [("Efectivo", None, "Coca-Cola 600 ml", 3),
-                                                       ("Préstamo", "Lupe", "Huevo blanco", 1)]
+                                                       ("Crédito", "Lupe", "Huevo blanco", 1)]

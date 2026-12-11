@@ -8,7 +8,6 @@ entre la pantalla y esos módulos.
 from __future__ import annotations
 
 import time
-from collections import OrderedDict
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -16,6 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from tienda import productos, ventas
+from tienda.operaciones import una_vez
 from tienda.nucleo import dinero
 from tienda.nucleo.base_datos import BaseDatos
 from tienda.nucleo.errores import DatoInvalido, ErrorTienda, NoEncontrado
@@ -47,23 +47,6 @@ class Cancelacion(BaseModel):
     motivo: str = Field(min_length=1, max_length=200)
 
 
-class Recibos:
-    """Recuerda los últimos cobros por su número de operación: si la pantalla
-    reintenta (doble Enter, red lenta), no se cobra dos veces."""
-
-    def __init__(self, capacidad: int = 200) -> None:
-        self._hechos: OrderedDict[str, dict] = OrderedDict()
-        self._capacidad = capacidad
-
-    def ya(self, operacion: str) -> dict | None:
-        return self._hechos.get(operacion)
-
-    def guardar(self, operacion: str, recibo: dict) -> None:
-        self._hechos[operacion] = recibo
-        while len(self._hechos) > self._capacidad:
-            self._hechos.popitem(last=False)
-
-
 class Celular:
     """Saber si hay un celular conectado: cada saludo suyo deja la hora."""
 
@@ -82,7 +65,6 @@ class Celular:
 def crear_rutas(bd: BaseDatos, exigir_local: Callable[[Request], None], celular: Celular, *,
                 ejemplo: bool = False) -> APIRouter:
     rutas = APIRouter(dependencies=[Depends(exigir_local)])
-    recibos = Recibos()
 
     @rutas.get("/api/vender/estado")
     def estado():
@@ -101,19 +83,18 @@ def crear_rutas(bd: BaseDatos, exigir_local: Callable[[Request], None], celular:
 
     @rutas.post("/api/ventas/cobrar")
     def cobrar(cobro: Cobro):
-        previo = recibos.ya(cobro.operacion)
-        if previo is not None:
-            return previo
         pedidos = [ventas.Pedido(r.producto_id, r.cantidad) for r in cobro.renglones]
-        cuenta = ventas.cotizar(bd, pedidos)
-        if cuenta.total != cobro.total_visto:
-            raise DatoInvalido(
-                f"El total cambió a {dinero.formatear(cuenta.total)} (algún precio se modificó). Revisa la cuenta."
-            )
-        r = ventas.cobrar_efectivo(bd, pedidos, cobro.recibido)
-        recibo = {"venta_id": r.venta_id, "total": r.total, "recibido": r.recibido, "cambio": r.cambio}
-        recibos.guardar(cobro.operacion, recibo)
-        return recibo
+
+        def hacer() -> dict:
+            cuenta = ventas.cotizar(bd, pedidos)
+            if cuenta.total != cobro.total_visto:
+                raise DatoInvalido(
+                    f"El total cambió a {dinero.formatear(cuenta.total)} (algún precio se modificó). Revisa la cuenta."
+                )
+            r = ventas.cobrar_efectivo(bd, pedidos, cobro.recibido)
+            return {"venta_id": r.venta_id, "total": r.total, "recibido": r.recibido, "cambio": r.cambio}
+
+        return una_vez(bd, cobro.operacion, hacer)
 
     @rutas.post("/api/ventas/{venta_id}/cancelar")
     def cancelar(venta_id: int, c: Cancelacion):

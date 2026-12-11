@@ -4,8 +4,10 @@
   "use strict";
 
   const PASO_GRANEL = 500; // gramos: el huevo se vende de medio kilo en medio kilo
-  const BILLETES = [100000, 50000, 20000, 10000, 5000, 2000];
-  const MONEDAS = [2000, 1000, 500, 200, 100, 50];
+  // Billetes y monedas del negocio (personalizar.json), en centavos y de mayor a menor.
+  const NEG = (typeof window !== "undefined" && window.NEGOCIO) || {};
+  const BILLETES = NEG.billetes || [100000, 50000, 20000, 10000, 5000, 2000];
+  const MONEDAS = NEG.monedas || [2000, 1000, 500, 200, 100, 50];
   const TOPE = 100000000; // $1,000,000
 
   /** División entera redondeando la mitad hacia arriba (igual que tienda/nucleo/dinero.py). */

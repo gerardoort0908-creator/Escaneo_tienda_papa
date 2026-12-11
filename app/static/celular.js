@@ -118,7 +118,7 @@
       b.innerHTML = '<span class="tile"></span><span class="n"><b></b><small></small></span>';
       pintarTile(b.querySelector(".tile"), p.nombre);
       b.querySelector("b").textContent = p.nombre;
-      b.querySelector("small").textContent = pesos(p.precio) + (p.unidad === "kg" ? " el kilo" : "");
+      b.querySelector("small").textContent = pesos(p.precio) + (p.unidad === "kg" ? " por kg" : "");
       if (cant) {
         const paso = document.createElement("span");
         paso.className = "paso";
@@ -333,7 +333,7 @@
   }
 
   // ---------- Cobrar: con cuánto paga y el cambio ----------
-  const BILLETES = [2000, 5000, 10000, 20000, 50000];
+  const BILLETES = (window.NEGOCIO && window.NEGOCIO.billetes) ? [...window.NEGOCIO.billetes].reverse().slice(0, 5) : [2000, 5000, 10000, 20000, 50000];
   let cobro = null;
   function cuentaActual() {
     const renglones = [];

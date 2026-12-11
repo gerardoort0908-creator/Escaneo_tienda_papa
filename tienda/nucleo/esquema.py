@@ -15,6 +15,7 @@ DUENOS: dict[str, set[str]] = {
     "ventas": {"ventas", "venta_lineas", "ventas_celular"},
     "fiado": {"clientes", "fiado_movimientos"},
     "caja": {"cortes", "caja_retiros"},
+    "operaciones": {"operaciones"},
     "reportes": set(),  # solo lee
 }
 
@@ -188,5 +189,26 @@ CREATE TABLE ventas_celular (
 );
 """ + _no_borrar("ventas_celular", "Los movimientos guardados no se borran") + _no_cambiar("ventas_celular")
 
+# v3: velocidad con miles de ventas y "una sola vez" que sobrevive a un reinicio.
+# - Índices que ya traen la cantidad o el monto: la existencia de cada producto y el saldo
+#   de cada cliente se suman sin leer la tabla entera (con un año de ventas, de 100 ms a 5 ms).
+# - operaciones: cada cobro, abono o llegada de mercancía trae un número único de la pantalla.
+#   Se guarda en la misma transacción que la venta: si la pantalla reintenta (doble clic, red
+#   lenta, el programa se reinició a medio cobro) la segunda vez solo regresa la respuesta.
+_V3 = """
+CREATE INDEX movimientos_existencia ON movimientos_inventario (producto_id, cantidad);
+DROP INDEX movimientos_producto;
+CREATE INDEX fiado_saldo ON fiado_movimientos (cliente_id, monto);
+DROP INDEX fiado_cliente;
+CREATE INDEX movimientos_venta ON movimientos_inventario (venta_id) WHERE venta_id IS NOT NULL;
+CREATE INDEX fiado_venta ON fiado_movimientos (venta_id) WHERE venta_id IS NOT NULL;
+CREATE INDEX fiado_tipo_cuando ON fiado_movimientos (tipo, cuando);
+CREATE TABLE operaciones (
+    operacion  TEXT PRIMARY KEY,
+    respuesta  TEXT NOT NULL,
+    cuando     TEXT NOT NULL
+);
+""" + _no_borrar("operaciones", "Los movimientos guardados no se borran") + _no_cambiar("operaciones")
+
 # Cada versión nueva se agrega al final; nunca se cambia una que ya se usó.
-MIGRACIONES: list[str] = [_V1 + _PROTECCION, _V2]
+MIGRACIONES: list[str] = [_V1 + _PROTECCION, _V2, _V3]

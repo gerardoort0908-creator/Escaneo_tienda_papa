@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import io
+import json
 from collections.abc import Callable
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
 from tienda import fiado, reportes
@@ -31,9 +32,9 @@ def _fechas(desde: str, hasta: str) -> tuple[date, date]:
     return d, h
 
 
-def _faltantes(bd: BaseDatos) -> list[dict]:
+def _faltantes(bd: BaseDatos, activos: list[P.Producto] | None = None) -> list[dict]:
     lista = []
-    for p in P.buscar(bd, limite=100_000):
+    for p in activos if activos is not None else P.buscar(bd, limite=1_000_000):
         n = nivel(p)
         if n != "bien":
             lista.append({"id": p.id, "nombre": p.nombre, "unidad": p.unidad, "existencia": p.existencia,
@@ -42,10 +43,10 @@ def _faltantes(bd: BaseDatos) -> list[dict]:
     return lista
 
 
-def _sin_moverse(bd: BaseDatos, vendidos: set[int]) -> list[dict]:
+def _sin_moverse(bd: BaseDatos, vendidos: set[int], activos: list[P.Producto] | None = None) -> list[dict]:
     """Lo que hay en existencia y no se vendió nada en el periodo, empezando por lo que más dinero tiene parado."""
     lista = []
-    for p in P.buscar(bd, limite=100_000):
+    for p in activos if activos is not None else P.buscar(bd, limite=1_000_000):
         if p.id in vendidos or p.existencia <= 0:
             continue
         parado = p.costo_promedio * p.existencia // (1000 if p.unidad == "kg" else 1)
@@ -54,8 +55,9 @@ def _sin_moverse(bd: BaseDatos, vendidos: set[int]) -> list[dict]:
     return lista[:8]
 
 
-def armar(bd: BaseDatos, d: date, h: date) -> dict:
+def armar(bd: BaseDatos, d: date, h: date, *, con_lista: bool = True) -> dict:
     g = reportes.ganancia(bd, d, h)
+    activos = P.buscar(bd, limite=1_000_000)
     todos = reportes.mas_vendidos(bd, d, h, cuantos=100_000)
     deudores = fiado.deudores(bd)
     un_dia = d == h
@@ -71,87 +73,103 @@ def armar(bd: BaseDatos, d: date, h: date) -> dict:
                    else {"por": "dia", "puntos": reportes.por_dia(bd, d, h)},
         "mas_vendidos": todos[:10],
         "mas_ganancia": sorted(todos, key=lambda x: -x["ganancia"])[:10],
-        "faltantes": _faltantes(bd),
-        "sin_moverse": _sin_moverse(bd, {x["producto_id"] for x in todos}),
+        "faltantes": _faltantes(bd, activos),
+        "sin_moverse": _sin_moverse(bd, {x["producto_id"] for x in todos}, activos),
         "prestamos": {"deben": sum(c.saldo for c in deudores), "personas": len(deudores),
                       "deudores": [{"nombre": c.nombre, "saldo": c.saldo} for c in deudores[:6]]},
         "cortes": reportes.cortes_entre(bd, d, h),
-        "lista_ventas": reportes.lista_de_ventas(bd, d, h),
+        "lista_ventas": reportes.lista_de_ventas(bd, d, h) if con_lista else None,
+        "numero_ventas_lista": reportes.cuantas_ventas(bd, d, h),
     }
 
 
+def _json(datos) -> Response:
+    """Más rápido que la conversión automática de FastAPI: con un año de ventas, segundos menos."""
+    return Response(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), media_type="application/json")
+
+
 def excel(bd: BaseDatos, d: date, h: date) -> bytes:
+    """El reporte en Excel. Se escribe renglón por renglón ("solo escritura"): un año de
+    ventas sale en segundos en lugar de casi un minuto en una computadora lenta."""
     from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
 
-    datos = armar(bd, d, h)
-    libro = Workbook()
+    datos = armar(bd, d, h, con_lista=False)
+    libro = Workbook(write_only=True)
     pesos = '"$"#,##0.00'
-    titulo = Font(bold=True, size=14)
     negrita = Font(bold=True, color="FFFFFF")
     fondo = PatternFill("solid", fgColor="3A3530")
+    centro = Alignment(horizontal="center")
 
-    def hoja(nombre: str, encabezados: list[str], filas: list[list], dinero: set[int] = frozenset(),
-             primera: bool = False):
-        ws = libro.active if primera else libro.create_sheet()
-        ws.title = nombre
-        ws.append(encabezados)
-        for c in ws[1]:
-            c.font, c.fill, c.alignment = negrita, fondo, Alignment(horizontal="center")
-        for f in filas:
-            ws.append(f)
-        for col in dinero:
-            for celda in ws.iter_rows(min_row=2, min_col=col, max_col=col):
-                celda[0].number_format = pesos
-        for i, enc in enumerate(encabezados, 1):
-            largo = max([len(str(enc))] + [len(str(f[i - 1])) for f in filas if i - 1 < len(f) and f[i - 1] is not None])
+    def hoja(nombre: str, encabezados: list[str], filas, dinero: set[int] = frozenset(),
+             titulo: str | None = None) -> None:
+        filas = list(filas)
+        ws = libro.create_sheet(nombre)
+        for i, enc in enumerate(encabezados, 1):  # el ancho se calcula con los primeros 500 renglones
+            largo = max([len(str(enc))] + [len(str(f[i - 1])) for f in filas[:500]
+                                           if i - 1 < len(f) and f[i - 1] is not None])
             ws.column_dimensions[get_column_letter(i)].width = min(48, largo + 3)
-        ws.freeze_panes = "A2"
-        return ws
+        ws.freeze_panes = "A4" if titulo else "A2"
+        if titulo:
+            celda = WriteOnlyCell(ws, value=titulo)
+            celda.font = Font(bold=True, size=14)
+            ws.append([celda])
+            ws.append([])
+        encabezado = []
+        for enc in encabezados:
+            c = WriteOnlyCell(ws, value=enc)
+            c.font, c.fill, c.alignment = negrita, fondo, centro
+            encabezado.append(c)
+        ws.append(encabezado)
+        for f in filas:
+            if dinero:
+                f = list(f)
+                for col in dinero:
+                    if col - 1 < len(f) and isinstance(f[col - 1], float):  # el dinero siempre llega en pesos con decimales
+                        c = WriteOnlyCell(ws, value=f[col - 1])
+                        c.number_format = pesos
+                        f[col - 1] = c
+            ws.append(f)
 
     def cant(cantidad: int, unidad: str):
         return cantidad / 1000 if unidad == "kg" else cantidad
 
     r = datos["resumen"]
-    ws = hoja("Resumen", ["Concepto", "Cantidad"], [
-        ["Vendiste", r["vendido"] / 100], ["Te costó esa mercancía", r["costo"] / 100],
-        ["Ganaste", r["ganancia"] / 100], ["Número de ventas", r["ventas"]],
-        ["Cobrado en efectivo", r["efectivo"] / 100], ["Se prestó", r["prestado"] / 100],
-        ["Te pagaron de préstamos", r["pagos_de_prestamos"] / 100], ["Ventas canceladas", r["canceladas"]],
-        ["Te deben hoy (todos)", datos["prestamos"]["deben"] / 100],
-    ], primera=True)
-    for fila in (2, 3, 4, 6, 7, 8, 10):
-        ws.cell(row=fila, column=2).number_format = pesos
-    ws.insert_rows(1, 2)
-    ws["A1"] = f"Reporte de la tienda · {d:%d/%m/%Y}" + ("" if d == h else f" al {h:%d/%m/%Y}")
-    ws["A1"].font = titulo
+    hoja("Resumen", ["Concepto", "Cantidad"], [
+        ["Vendiste", r["vendido"] / 100], ["Costo de esa mercancía", r["costo"] / 100],
+        ["Ganancia", r["ganancia"] / 100], ["Número de ventas", r["ventas"]],
+        ["Cobrado en efectivo", r["efectivo"] / 100], ["Vendido a crédito", r["prestado"] / 100],
+        ["Pagos recibidos de crédito", r["pagos_de_prestamos"] / 100], ["Ventas canceladas", r["canceladas"]],
+        ["Saldo pendiente de crédito (todos)", datos["prestamos"]["deben"] / 100],
+    ], {2}, titulo=f"Reporte · {d:%d/%m/%Y}" + ("" if d == h else f" al {h:%d/%m/%Y}"))
 
     g = datos["grafica"]
     if g["por"] == "hora":
-        hoja("Por hora", ["Hora", "Ventas", "Vendiste", "Ganaste"],
+        hoja("Por hora", ["Hora", "Ventas", "Vendiste", "Ganancia"],
              [[f"{p['hora']}:00", p["ventas"], p["vendido"] / 100, p["ganancia"] / 100] for p in g["puntos"] if p["ventas"]],
              {3, 4})
     else:
-        hoja("Por día", ["Día", "Ventas", "Vendiste", "Ganaste"],
+        hoja("Por día", ["Día", "Ventas", "Vendiste", "Ganancia"],
              [[date.fromisoformat(p["dia"]).strftime("%d/%m/%Y"), p["ventas"], p["vendido"] / 100, p["ganancia"] / 100]
               for p in g["puntos"]], {3, 4})
-    hoja("Más vendidos", ["Producto", "Cantidad", "Unidad", "Vendiste", "Ganaste"],
+    hoja("Más vendidos", ["Producto", "Cantidad", "Unidad", "Vendiste", "Ganancia"],
          [[x["nombre"], cant(x["cantidad"], x["unidad"]), "kg" if x["unidad"] == "kg" else "pzas",
            x["vendido"] / 100, x["ganancia"] / 100] for x in reportes.mas_vendidos(bd, d, h, cuantos=100_000)], {4, 5})
     hoja("Ventas", ["Venta", "Fecha y hora", "Forma de pago", "Cliente", "Producto", "Cantidad", "Unidad",
                     "Precio", "Subtotal", "Costo"],
-         [[v["venta"], v["cuando"], "Préstamo" if v["forma_pago"] == "fiado" else "Efectivo", v["cliente"] or "",
+         ([v["venta"], v["cuando"], "Crédito" if v["forma_pago"] == "fiado" else "Efectivo", v["cliente"] or "",
            v["producto"], cant(v["cantidad"], v["unidad"]), "kg" if v["unidad"] == "kg" else "pza",
            v["precio_unitario"] / 100, v["subtotal"] / 100, v["costo"] / 100]
-          for v in reportes.ventas_detalle(bd, d, h)], {8, 9, 10})
+          for v in reportes.ventas_detalle(bd, d, h)), {8, 9, 10})
     hoja("Por acabarse", ["Producto", "Hay", "Mínimo", "Unidad", "Cómo va"],
          [[x["nombre"], cant(x["existencia"], x["unidad"]), cant(x["minimo"], x["unidad"]),
            "kg" if x["unidad"] == "kg" else "pzas", "Se acabó" if x["nivel"] == "acabado" else "Se está acabando"]
           for x in datos["faltantes"]])
-    hoja("Préstamos", ["Cliente", "Debe"], [[c.nombre, c.saldo / 100] for c in fiado.deudores(bd)], {2})
+    hoja("Crédito", ["Cliente", "Saldo pendiente"], [[c.nombre, c.saldo / 100] for c in fiado.deudores(bd)], {2})
     if datos["cortes"]:
-        hoja("Cortes de caja", ["Abrió", "Cerró", "Fondo", "Debía haber", "Contó", "Diferencia", "Nota"],
+        hoja("Cierres de caja", ["Abrió", "Cerró", "Fondo", "Debía haber", "Contó", "Diferencia", "Nota"],
              [[k["abierto"], k["cerrado"], k["fondo"] / 100, k["esperado"] / 100, k["contado"] / 100,
                k["diferencia"] / 100, k["nota"] or ""] for k in datos["cortes"]], {3, 4, 5, 6})
     salida = io.BytesIO()
@@ -163,8 +181,19 @@ def crear_rutas(bd: BaseDatos, exigir_local: Callable[[Request], None]) -> APIRo
     rutas = APIRouter(dependencies=[Depends(exigir_local)])
 
     @rutas.get("/api/reportes")
-    def ver(desde: str, hasta: str):
-        return armar(bd, *_fechas(desde, hasta))
+    def ver(desde: str, hasta: str, lista: bool = True):
+        """lista=false: sin la lista de cada venta (la pantalla la pide por páginas)."""
+        return _json(armar(bd, *_fechas(desde, hasta), con_lista=lista))
+
+    @rutas.get("/api/reportes/ventas")
+    def ventas_por_pagina(desde: str, hasta: str, saltar: int = Query(0, ge=0),
+                          cuantas: int = Query(200, ge=1, le=1000)):
+        """Las ventas del periodo de la más reciente a la más vieja, de a `cuantas`."""
+        d, h = _fechas(desde, hasta)
+        lista = reportes.lista_de_ventas(bd, d, h, recientes_primero=True, saltar=saltar, cuantas=cuantas)
+        total = reportes.cuantas_ventas(bd, d, h)
+        siguiente = saltar + len(lista)
+        return _json({"ventas": lista, "total": total, "siguiente": siguiente if siguiente < total else None})
 
     @rutas.get("/api/reportes/excel")
     def bajar(desde: str, hasta: str):

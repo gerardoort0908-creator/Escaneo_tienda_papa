@@ -1,4 +1,4 @@
-/* Pantalla de Corte de caja: abrir con un fondo, sacar dinero y, al final, contar y cerrar. */
+/* Pantalla de Cierre de caja: abrir con un fondo, sacar dinero y, al final, contar y cerrar. */
 (function () {
   "use strict";
   const V = window.Venta;
@@ -62,13 +62,14 @@
     const ok = el("button", "cta", "Abrir la caja");
     ok.type = "submit";
     f.appendChild(ok);
-    f.appendChild(el("p", "sub nota", "Se puede vender aunque la caja esté cerrada, pero esas ventas no entran a ningún corte."));
+    f.appendChild(el("p", "sub nota", "Se puede vender aunque la caja esté cerrada, pero esas ventas no entran en ningún cierre."));
+    const opAbrir = T.nuevoId(); // el mismo en cada intento: un doble clic no abre dos veces
     f.onsubmit = async (e) => {
       e.preventDefault();
       const v = input.value.trim() === "" ? 0 : V.leerMonto(input.value);
       if (v === null) { aviso("Escribe la cantidad, por ejemplo 500", true); input.focus(); return; }
       try {
-        caja = await api("/api/caja/abrir", { monto: (v / 100).toFixed(2) });
+        caja = await api("/api/caja/abrir", { monto: (v / 100).toFixed(2), operacion: opAbrir });
         conteo = {};
         aviso("Caja abierta con " + V.pesos(v));
         pintar();
@@ -82,9 +83,9 @@
     const p = $("der");
     p.replaceChildren();
     if (cierre) p.appendChild(resultadoCorte(cierre));
-    p.appendChild(el("h4", "tit", "Cortes anteriores"));
+    p.appendChild(el("h4", "tit", "Cierres anteriores"));
     if (!caja.anteriores.length) {
-      p.appendChild(el("p", "vacio", "Todavía no hay cortes. Abre la caja y al final del día haz el corte."));
+      p.appendChild(el("p", "vacio", "Todavía no hay cierres. Abre la caja y al final del día haz el cierre."));
       return;
     }
     const lista = el("div", "movs");
@@ -102,7 +103,7 @@
   function resultadoCorte(k) {
     const r = C.resultado(k.diferencia);
     const caja2 = el("div", "resultado " + r.clase);
-    caja2.appendChild(el("span", "lbl", "Corte terminado · " + r.texto));
+    caja2.appendChild(el("span", "lbl", "Cierre terminado · " + r.texto));
     if (r.clase !== "cuadra") caja2.appendChild(numero("", Math.abs(k.diferencia)));
     const kv = el("div", "kv");
     kv.append(el("span", "", "Debía haber"), el("b", "", V.pesos(k.esperado)), el("span", "", "Contaste"), el("b", "", V.pesos(k.contado)));
@@ -127,14 +128,15 @@
     };
     linea("Fondo con que empezaste", caja.fondo);
     linea("Ventas en efectivo", caja.ventas_efectivo, "+ ");
-    linea("Pagos de préstamos", caja.abonos, "+ ");
+    if (window.NEGOCIO.credito || caja.abonos) linea("Pagos de crédito", caja.abonos, "+ ");
     linea("Dinero que sacaste", caja.retiros, "−");
+    if (caja.devoluciones) linea("Devoluciones de ventas canceladas", caja.devoluciones, "−");
     p.appendChild(kv);
 
     const otros = el("div", "chips-info");
     otros.append(
       el("span", "", v.ventas + (v.ventas === 1 ? " venta" : " ventas")),
-      el("span", "", "Se prestó " + V.pesos(v.fiado)),
+      el("span", "", "A crédito " + V.pesos(v.fiado)),
       el("span", "", "Ganancia " + V.pesos(v.ganancia)),
     );
     if (v.canceladas) otros.appendChild(el("span", "", v.canceladas + (v.canceladas === 1 ? " cancelada" : " canceladas")));
@@ -168,13 +170,15 @@
       }
       f.appendChild(lista);
     }
+    let opRetiro = T.nuevoId();
     f.onsubmit = async (e) => {
       e.preventDefault();
       const c = V.leerMonto(input.value);
       if (!c) { aviso("Escribe cuánto sacaste", true); input.focus(); return; }
       if (!para.value.trim()) { aviso("Escribe para qué se sacó el dinero", true); para.focus(); return; }
       try {
-        caja = await api("/api/caja/retiro", { monto: (c / 100).toFixed(2), nota: para.value });
+        caja = await api("/api/caja/retiro", { monto: (c / 100).toFixed(2), nota: para.value, operacion: opRetiro });
+        opRetiro = T.nuevoId(); // el siguiente retiro es otro
         aviso("Anotado: salieron " + V.pesos(c));
         pintarComoVa();
         revisarCorte();
@@ -188,13 +192,14 @@
   let revisarCorte = () => {};
 
   function pintarCorte() {
+    const opCerrar = T.nuevoId(); // un doble clic no guarda dos cierres
     const p = $("der");
-    p.replaceChildren(encabezado("Hacer el corte", "Cuenta lo que hay en la caja"));
+    p.replaceChildren(encabezado("Hacer el cierre", "Cuenta lo que hay en la caja"));
     const rejilla = el("div", "conteo");
     const total = el("div", "contado");
     for (const d of C.DENOMINACIONES) {
       const fila = el("div", "den " + (d >= C.PRIMERA_MONEDA * 2 ? "billete" : "moneda"));
-      fila.appendChild(el("span", "v", d < 100 ? "50¢" : V.pesos(d)));
+      fila.appendChild(el("span", "v", d < 100 ? d + "¢" : V.pesos(d)));
       const paso = el("span", "step");
       const menos = el("button", "", "−");
       const mas = el("button", "", "+");
@@ -225,7 +230,7 @@
     const nota = el("input", "para");
     nota.maxLength = 120;
     nota.placeholder = "Nota (opcional): por qué sobró o faltó";
-    nota.setAttribute("aria-label", "Nota del corte");
+    nota.setAttribute("aria-label", "Nota del cierre");
     const cerrar = el("button", "cta", "Cerrar la caja");
     const pie = el("div", "mt pie");
     pie.append(nota, cerrar);
@@ -263,11 +268,11 @@
       }
       ocupado = true;
       try {
-        const r = await api("/api/caja/cerrar", { monto: (contado / 100).toFixed(2), nota: nota.value });
+        const r = await api("/api/caja/cerrar", { monto: (contado / 100).toFixed(2), nota: nota.value, operacion: opCerrar });
         caja = r.caja;
         conteo = {};
         pintar(r);
-        aviso("Corte guardado");
+        aviso("Cierre guardado");
       } catch (err) {
         aviso(err.message, true);
         desarmar();

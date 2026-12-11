@@ -22,19 +22,22 @@
   async function cargar() {
     const n = ++consulta;
     let d;
-    try { d = await api("/api/reportes?desde=" + rango.desde + "&hasta=" + rango.hasta); } catch (e) { aviso(e.message, true); return; }
+    try { d = await api("/api/reportes?lista=false&desde=" + rango.desde + "&hasta=" + rango.hasta); } catch (e) { aviso(e.message, true); return; }
     if (n !== consulta) return;
     datos = d;
     const texto = R.periodoTexto(d.desde, d.hasta);
     const nombre = { hoy: "Hoy", ayer: "Ayer", semana: "Esta semana", mes: "Este mes", mespasado: "Mes pasado" }[clave];
     $("periodo-txt").textContent = nombre ? nombre + " · " + texto : texto;
-    $("papel-titulo").textContent = "Reporte de la tienda · " + texto;
+    $("papel-titulo").textContent = "Reporte de " + window.NEGOCIO.nombre + " · " + texto;
     pintarKpis();
     pintarG1();
     pintarG2();
     pintarListas();
     mostrar = POR_TANDA;
-    pintarTodas();
+    lista = [];
+    siguiente = 0;
+    await traerVentas(n);
+    if (n === consulta) pintarTodas();
   }
 
   // ------------------------------------------------------------ números de arriba
@@ -59,7 +62,7 @@
     const ventas = el("small", "", r.ventas + (r.ventas === 1 ? " venta" : " ventas") + (r.canceladas ? " · " + r.canceladas + " cancelada" + (r.canceladas === 1 ? "" : "s") : ""));
     const margen = el("small", "", r.vendido ? "De cada $100 que vendes te quedan $" + R.margen(r.ganancia, r.vendido) : "Sin ventas");
 
-    // Efectivo contra préstamo
+    // Efectivo contra crédito
     const barra = el("div", "barra2");
     const ef = el("i", "ef");
     const pr = el("i", "pr");
@@ -69,14 +72,14 @@
     barra.append(ef, pr);
     const partes = el("div", "partes");
     const parte = (t, v) => { const s = el("span", "", t + " "); s.appendChild(el("b", "", V.pesos(v))); return s; };
-    partes.append(parte("Prestado", r.prestado), parte("Te pagaron", r.pagos_de_prestamos));
+    partes.append(parte("A crédito", r.prestado), parte("Pagos recibidos", r.pagos_de_prestamos));
 
     const p = datos.prestamos;
     $("kpis").replaceChildren(
       kpi("", "Vendiste", r.vendido, ventas, comparar(r.vendido, a.vendido)),
       kpi("gana", "Ganaste", r.ganancia, margen, comparar(r.ganancia, a.ganancia)),
       kpi("", "Cobraste en efectivo", r.efectivo, barra, partes),
-      kpi("debe", "Te deben (hoy, todos)", p.deben, el("small", "", p.personas ? p.personas + (p.personas === 1 ? " persona" : " personas") : "Nadie te debe")),
+      kpi("debe", "Saldo pendiente (hoy, todos)", p.deben, el("small", "", p.personas ? p.personas + (p.personas === 1 ? " cliente" : " clientes") : "Ningún saldo pendiente")),
     );
   }
 
@@ -200,7 +203,7 @@
     llenar("parado", datos.sin_moverse.map((x) => item("", x.nombre, "Hay " + T.existenciaTexto(x.existencia, x.unidad), V.pesos(x.parado))),
       "Todo lo que tienes se vendió al menos una vez.", 6);
     llenar("deben", datos.prestamos.deudores.map((x) => item("debe", x.nombre, "", V.pesos(x.saldo))),
-      "Nadie te debe.", 6);
+      "Ningún saldo pendiente.", 6);
   }
 
   // ------------------------------------------------------------ cada venta
@@ -208,6 +211,32 @@
   const L = window.Logica;
   const POR_TANDA = 150;
   let mostrar = POR_TANDA;
+  // "Cada venta" llega por partes (un año pueden ser decenas de miles): se piden más al bajar.
+  const POR_PAGINA = 1000;
+  let lista = [];
+  let siguiente = null; // desde dónde pedir la siguiente parte; null = ya llegaron todas
+
+  /** Del día más viejo que llegó puede faltar una parte: no se muestra hasta tenerlo completo. */
+  function diasCompletos() {
+    const dias = L.ventasPorDia(lista);
+    return siguiente === null ? dias : dias.slice(0, -1);
+  }
+
+  /** Pide partes hasta tener lo que se va a mostrar con sus días completos. */
+  async function traerVentas(n) {
+    while (siguiente !== null && n === consulta) {
+      const completas = diasCompletos().reduce((s, d) => s + d.ventas.length, 0);
+      if (completas > mostrar) return;
+      let r;
+      try {
+        r = await api("/api/reportes/ventas?desde=" + rango.desde + "&hasta=" + rango.hasta
+          + "&saltar=" + siguiente + "&cuantas=" + POR_PAGINA);
+      } catch (e) { aviso(e.message, true); return; }
+      if (n !== consulta) return;
+      lista = lista.concat(r.ventas);
+      siguiente = r.siguiente;
+    }
+  }
 
   function filaVenta(v) {
     const f = el("div", "vt" + (v.estado === "cancelada" ? " cancelada" : ""));
@@ -217,7 +246,7 @@
     que.append(el("span", "", L.renglonesTexto(v.renglones)));
     const marcas = el("div", "marcas");
     if (v.estado === "cancelada") marcas.append(el("span", "m mal", "Cancelada" + (v.motivo ? ": " + v.motivo : "")));
-    if (v.forma_pago === "fiado") marcas.append(el("span", "m debe", "Préstamo" + (v.cliente ? " a " + v.cliente : "")));
+    if (v.forma_pago === "fiado") marcas.append(el("span", "m debe", "A crédito" + (v.cliente ? " · " + v.cliente : "")));
     if (v.celular) marcas.append(el("span", "m", "En el celular"));
     if (marcas.childNodes.length) que.append(marcas);
     f.append(num, que, el("span", "v", V.pesos(v.total)));
@@ -227,13 +256,13 @@
   function pintarTodas() {
     const caja = $("todas-lista");
     caja.replaceChildren();
-    const dias = L.ventasPorDia(datos.lista_ventas);
-    const n = dias.reduce((s, d) => s + d.cuantas, 0);
+    const dias = diasCompletos();
+    const n = siguiente === null ? dias.reduce((s, d) => s + d.cuantas, 0) : datos.numero_ventas_lista;
     $("todas-cuenta").textContent = n === 1 ? "1 venta" : n + " ventas";
     if (!dias.length) { caja.appendChild(el("p", "vacio", "No hubo ventas en este periodo.")); return; }
     const hoy = R.periodo("hoy", new Date()).desde;
     let puestas = 0;
-    let faltan = 0;
+    let faltan = siguiente === null ? 0 : datos.numero_ventas_lista - dias.reduce((s, d) => s + d.ventas.length, 0);
     for (const d of dias) {
       if (puestas >= mostrar) { faltan += d.ventas.length; continue; }
       if (dias.length > 1) {
@@ -249,7 +278,12 @@
     }
     if (faltan) {
       const b = el("button", "boton mas-v", "Ver " + Math.min(faltan, POR_TANDA) + " más (faltan " + faltan + ")");
-      b.onclick = () => { mostrar += POR_TANDA; pintarTodas(); };
+      b.onclick = async () => {
+        b.disabled = true;
+        mostrar += POR_TANDA;
+        await traerVentas(consulta);
+        pintarTodas();
+      };
       caja.appendChild(b);
     }
   }

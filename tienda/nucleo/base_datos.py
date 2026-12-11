@@ -89,7 +89,14 @@ class BaseDatos:
                 copia.close()
 
     def cerrar(self) -> None:
+        """Al apagar: deja todo en el archivo principal y mejora las consultas para la próxima vez."""
         with self._candado:
+            try:
+                self._con.execute("PRAGMA optimize")
+                if self.ruta != ":memory:":
+                    self._con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error:
+                pass
             self._con.close()
 
 

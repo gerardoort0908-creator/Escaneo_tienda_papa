@@ -31,8 +31,8 @@ def _cliente(compu, nombre="Doña Lupe"):
 
 
 def test_paginas_solo_en_la_compu(compu, celular):
-    assert "Préstamos" in compu.get("/fiado").text
-    assert "Corte de caja" in compu.get("/caja").text
+    assert "Crédito" in compu.get("/fiado").text
+    assert "Cierre de caja" in compu.get("/caja").text
     for ruta in ("/fiado", "/caja", "/api/clientes", "/api/caja"):
         assert celular.get(ruta).status_code == 403
     assert celular.post("/api/ventas/fiar", json={}).status_code == 403

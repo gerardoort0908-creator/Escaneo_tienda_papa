@@ -14,6 +14,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from tienda import productos, ventas
@@ -40,7 +41,11 @@ class VentaCelular(BaseModel):
 
 
 class Paquete(BaseModel):
-    ventas: list[VentaCelular] = Field(max_length=500)
+    # Hasta 5,000: un celular que vendió varios días sin la PC no debe quedarse atorado.
+    ventas: list[VentaCelular] = Field(max_length=5000)
+
+
+DE_A = 100  # ventas por transacción: rápido (un solo guardado en disco) sin detener la caja mucho rato
 
 
 def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Request], None],
@@ -104,20 +109,33 @@ def crear_rutas(bd: BaseDatos | None, llave: str, exigir_llave: Callable[[Reques
     @rutas.post("/api/celular/ventas")
     async def recibir(paquete: Paquete, request: Request):
         exigir_llave(request)
-        guardadas, problemas, nuevas, total = [], {}, 0, 0
-        for v in paquete.ventas:
-            renglones = [ventas.DelCelular(r.producto_id, r.cantidad, r.precio) for r in v.renglones]
-            try:
-                venta_id, es_nueva = ventas.de_celular(bd, v.id, v.celular, v.cuando, renglones, v.recibido)
-            except ErrorTienda as error:  # p. ej. un producto que ya no existe: esa venta se queda en el celular
-                problemas[v.id] = str(error)
-                continue
-            guardadas.append(v.id)
-            if es_nueva:
-                nuevas += 1
-                total += ventas.obtener(bd, venta_id)["total"]
+        # Guardar cientos de ventas toma su tiempo: se hace en otro hilo para que la
+        # pantalla de la computadora y los escaneos sigan respondiendo mientras tanto.
+        guardadas, problemas, nuevas, total = await run_in_threadpool(_guardar_paquete, paquete)
         if nuevas:
             await avisar({"tipo": "ventas-celular", "nuevas": nuevas, "total": total})
         return {"guardadas": guardadas, "nuevas": nuevas, "problemas": problemas}
+
+    def _guardar_paquete(paquete: Paquete) -> tuple[list[str], dict[str, str], int, int]:
+        guardadas, problemas, nuevas, total = [], {}, 0, 0
+        for inicio in range(0, len(paquete.ventas), DE_A):
+            tanda_guardadas, tanda_nuevas, tanda_total = [], 0, 0
+            with bd.transaccion():  # cada venta va en su propio "sub-paso": si una falla, las demás sí entran
+                for v in paquete.ventas[inicio:inicio + DE_A]:
+                    renglones = [ventas.DelCelular(r.producto_id, r.cantidad, r.precio) for r in v.renglones]
+                    try:
+                        venta_id, es_nueva = ventas.de_celular(bd, v.id, v.celular, v.cuando, renglones, v.recibido)
+                    except ErrorTienda as error:  # p. ej. un producto que no existe: esa venta se queda en el celular
+                        problemas[v.id] = str(error)
+                        continue
+                    tanda_guardadas.append(v.id)
+                    if es_nueva:
+                        tanda_nuevas += 1
+                        tanda_total += ventas.obtener(bd, venta_id)["total"]
+            # solo después de que la tanda quedó guardada en el disco se le confirma al celular
+            guardadas += tanda_guardadas
+            nuevas += tanda_nuevas
+            total += tanda_total
+        return guardadas, problemas, nuevas, total
 
     return rutas

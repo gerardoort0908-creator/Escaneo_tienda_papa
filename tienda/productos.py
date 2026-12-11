@@ -219,7 +219,7 @@ def registrar_llegada(bd: BaseDatos, renglones: list[Llegada], nota: str | None 
             if nuevo_costo != fila["costo_promedio"]:
                 con.execute("UPDATE productos SET costo_promedio = ?, actualizado = ? WHERE id = ?",
                             (nuevo_costo, ahora, r.producto_id))
-                _anotar_precio(con, r.producto_id, fila["precio_venta"], nuevo_costo, "llegó mercancía", ahora)
+                _anotar_precio(con, r.producto_id, fila["precio_venta"], nuevo_costo, "entrada de mercancía", ahora)
     _log.info("Llegó mercancía: %d renglones", len(renglones))
 
 
@@ -361,7 +361,7 @@ def _validar_cantidad(cantidad: int, unidad: str, *, exigir_paso: bool) -> None:
     if isinstance(cantidad, bool) or not isinstance(cantidad, int) or not 0 < cantidad <= _TOPE_CANTIDAD:
         raise DatoInvalido("La cantidad debe ser mayor que cero")
     if unidad == "kg" and exigir_paso and cantidad % PASO_GRANEL:
-        raise DatoInvalido("El huevo y lo de granel se venden de medio kilo en medio kilo")
+        raise DatoInvalido("Lo que se vende por kilo va de medio kilo en medio kilo")
 
 
 def _validar_minimo(minimo: int, unidad: str) -> int:

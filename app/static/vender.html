@@ -6,6 +6,7 @@
 <title>Vender · Tu tienda</title>
 <link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/vender.css">
+<script src="/negocio.js"></script>
 </head>
 <body>
 <div class="app" id="app" data-state="idle">
@@ -87,7 +88,7 @@
         <button class="cta" id="terminar">Cobrar</button>
         <div class="alt2">
           <button class="chip" id="exacto">Pagó exacto</button>
-          <button class="chip" id="fiar">No pagó: es préstamo</button>
+          <button class="chip" id="fiar" data-t="credito_boton_vender" data-solo-credito>Venta a crédito</button>
           <button class="chip" id="volver">Volver a la venta<kbd>Esc</kbd></button>
         </div>
       </div>

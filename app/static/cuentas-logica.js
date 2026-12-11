@@ -1,10 +1,15 @@
-/* Lógica sin pantalla de Fiado y Corte de caja (se prueba con node --test). */
+/* Lógica sin pantalla de Crédito y Cierre de caja (se prueba con node --test). */
 (function () {
   "use strict";
 
-  /** Lo que se cuenta al hacer el corte: billetes y monedas, de mayor a menor (en centavos). */
-  const DENOMINACIONES = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
-  const PRIMERA_MONEDA = 1000; // de $10 para abajo ya son monedas ($20 puede ser billete o moneda: se cuentan juntos)
+  const NEG = (typeof window !== "undefined" && window.NEGOCIO) || {};
+  /** Lo que se cuenta al cerrar la caja: billetes y monedas, de mayor a menor (en centavos).
+      Un valor que existe como billete y como moneda se cuenta una sola vez. */
+  const DENOMINACIONES = NEG.billetes && NEG.monedas
+    ? [...new Set([...NEG.billetes, ...NEG.monedas])].sort((a, b) => b - a)
+    : [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
+  // El billete más chico: de ahí para abajo se muestran como monedas.
+  const PRIMERA_MONEDA = NEG.billetes ? Math.min(...NEG.billetes) / 2 : 1000;
 
   /** conteo = { 50000: 3, 100: 7, ... } → total en centavos. */
   function sumar(conteo) {
@@ -23,9 +28,9 @@
     return { clase: "falta", texto: "Faltan" };
   }
 
-  /** Botones rápidos para abonar: solo los que no pasan de la deuda. */
+  /** Botones rápidos para registrar un pago: solo los que no pasan del saldo. */
   function abonosRapidos(saldo) {
-    return [2000, 5000, 10000, 20000, 50000].filter((v) => v < saldo);
+    return (NEG.pago_rapido || [2000, 5000, 10000, 20000, 50000]).filter((v) => v < saldo);
   }
 
   /** "2026-11-21 18:05:00" → Date (hora local). */

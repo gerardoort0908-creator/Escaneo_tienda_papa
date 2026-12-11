@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Datos del negocio</title>
+<link rel="stylesheet" href="/static/base.css">
+<script src="/negocio.js"></script>
+<style>
+  .bienvenida { position: absolute; inset: 0; display: grid; place-items: center; padding: 3rem; }
+  .bienvenida form { width: min(56rem, 100%); padding: 3.2rem; display: grid; gap: 2rem; }
+  .bienvenida h1 { margin: 0; font-size: 2.8rem; letter-spacing: -.02em; }
+  .bienvenida .sub { margin: -1rem 0 0; color: var(--tx2); font-size: 1.35rem; line-height: 1.45; }
+  .bienvenida .giros { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .bienvenida .giros button { all: unset; cursor: pointer; padding: .9rem 1.5rem; border-radius: 99rem; font-size: 1.3rem;
+    color: var(--tx2); background: rgba(255, 255, 255, .06); }
+  .bienvenida .giros button.on { background: rgba(255, 255, 255, .16); color: var(--tx); }
+  .bienvenida .giros button:focus-visible, .bienvenida .segin button:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+  .bienvenida .pregunta { display: grid; gap: .7rem; font-size: 1.2rem; color: var(--tx2); }
+  .bienvenida .nota { margin: 0; font-size: 1.15rem; color: var(--tx3); }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="bienvenida">
+    <form class="glass" id="forma" novalidate>
+      <h1 id="titulo">Empecemos</h1>
+      <p class="sub" id="explica">Antes de empezar, tres datos del negocio. Puedes cambiarlos cuando quieras tocando el nombre arriba a la izquierda.</p>
+
+      <label class="campo"><span>Nombre del negocio</span>
+        <input id="nombre" maxlength="60" autocomplete="off" placeholder="Por ejemplo: Panadería San José" required>
+      </label>
+
+      <div class="pregunta"><span id="giro-lbl">¿Qué tipo de negocio es?</span>
+        <div class="giros" id="giros" role="radiogroup" aria-labelledby="giro-lbl"></div>
+      </div>
+
+      <div class="pregunta"><span id="credito-lbl">¿Vendes a crédito (el cliente paga después)?</span>
+        <div class="segin" id="credito" role="radiogroup" aria-labelledby="credito-lbl">
+          <button type="button" role="radio" data-v="si">Sí</button>
+          <button type="button" role="radio" data-v="no">No</button>
+        </div>
+        <p class="nota">Si eliges «No», la sección de Crédito no aparece en el menú.</p>
+      </div>
+
+      <p class="error" id="error" role="alert"></p>
+      <button class="act" type="submit" id="guardar">Guardar y empezar a vender</button>
+    </form>
+  </main>
+</div>
+<script>
+(function () {
+  "use strict";
+  const N = window.NEGOCIO;
+  const $ = (id) => document.getElementById(id);
+  let giro = N.giro;
+  let credito = N.credito;
+
+  if (N.configurado) {
+    $("titulo").textContent = "Datos del negocio";
+    $("explica").textContent = "Cambia lo que necesites. Las ventas y el inventario no se modifican.";
+    $("nombre").value = N.nombre;
+    $("guardar").textContent = "Guardar";
+  }
+
+  function marcar(caja, elegido) {
+    for (const b of caja.querySelectorAll("button")) {
+      const on = b.dataset.v === elegido;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", String(on));
+    }
+  }
+
+  for (const g of N.giros) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.dataset.v = g.clave;
+    b.textContent = g.titulo;
+    b.onclick = () => { giro = g.clave; marcar($("giros"), giro); };
+    $("giros").appendChild(b);
+  }
+  marcar($("giros"), giro);
+
+  for (const b of $("credito").querySelectorAll("button")) {
+    b.onclick = () => { credito = b.dataset.v === "si"; marcar($("credito"), credito ? "si" : "no"); };
+  }
+  marcar($("credito"), credito ? "si" : "no");
+
+  if (N.ejemplo) {
+    $("error").textContent = "Estás en el modo de práctica: aquí no se guardan los datos del negocio.";
+    $("guardar").disabled = true;
+  }
+
+  let enviando = false;
+  $("forma").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (enviando || N.ejemplo) return;
+    const nombre = $("nombre").value.trim();
+    if (!nombre) { $("error").textContent = "Escribe el nombre del negocio."; $("nombre").focus(); return; }
+    enviando = true;
+    $("error").textContent = "";
+    try {
+      const r = await fetch("/api/negocio", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre, giro, credito }),
+      });
+      const cuerpo = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof cuerpo.detail === "string" ? cuerpo.detail : "No se pudo guardar. Intenta otra vez.");
+      location.replace("/vender");
+    } catch (error) {
+      $("error").textContent = error instanceof TypeError
+        ? "El programa no contesta. Ciérralo, vuelve a abrirlo e intenta otra vez."
+        : error.message;
+      enviando = false;
+    }
+  });
+
+  if (!N.configurado) $("nombre").focus();
+})();
+</script>
+</body>
+</html>

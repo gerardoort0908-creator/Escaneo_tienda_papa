@@ -1,4 +1,4 @@
-"""Pantallas de Productos y Llegó mercancía: rutas del servidor de punta a punta."""
+"""Pantallas de Productos y Entrada de mercancía: rutas del servidor de punta a punta."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,7 +23,7 @@ def celular(bd):
 
 def test_paginas(compu, celular):
     assert "Productos" in compu.get("/productos").text
-    assert "Llegó mercancía" in compu.get("/mercancia").text
+    assert "Entrada de mercancía" in compu.get("/mercancia").text
     assert celular.get("/productos").status_code == 403
     assert celular.get("/api/inventario").status_code == 403
     assert celular.post("/api/mercancia", json={}).status_code == 403

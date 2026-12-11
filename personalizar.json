@@ -1,0 +1,59 @@
+{
+  "_como_usar": [
+    "Este archivo adapta el programa a cada negocio. Se puede abrir con el Bloc de notas.",
+    "Cambia solo el texto que está a la derecha de los dos puntos, entre comillas.",
+    "No borres comas, comillas ni llaves. Guarda el archivo y vuelve a abrir el programa.",
+    "Lo que se contesta en la pantalla de primera vez (nombre, giro, crédito) se guarda aparte, en datos/negocio.json."
+  ],
+
+  "negocio": {
+    "nombre": "Mi negocio",
+    "giro": "abarrotes",
+    "vende_a_credito": true
+  },
+
+  "dinero": {
+    "_nota": "Valores en pesos. Billetes y monedas de mayor a menor; se usan para cobrar y para el cierre de caja.",
+    "billetes": [1000, 500, 200, 100, 50, 20],
+    "monedas": [20, 10, 5, 2, 1, 0.5],
+    "botones_de_pago_rapido": [20, 50, 100, 200, 500]
+  },
+
+  "textos": {
+    "menu_vender": "Vender",
+    "menu_entrada": "Entrada de mercancía",
+    "menu_productos": "Productos",
+    "menu_credito": "Crédito",
+    "menu_caja": "Cierre de caja",
+    "menu_reportes": "Reportes",
+
+    "credito_titulo": "Crédito",
+    "credito_boton_vender": "Venta a crédito",
+    "credito_a_quien": "¿A nombre de quién queda el crédito?",
+    "credito_vendido": "Venta a crédito",
+    "credito_registrar_pago": "Registrar pago",
+    "credito_liquidar": "Liquidar todo",
+    "credito_pago_hecho": "Pagó",
+    "credito_saldo": "Saldo pendiente",
+    "credito_con_saldo": "Con saldo",
+    "credito_reporte": "Saldos pendientes",
+    "credito_ver": "Ver Crédito",
+    "credito_ayuda": "Elige un cliente para ver su saldo y registrar sus pagos. Para vender a crédito, cobra desde Vender y toca «Venta a crédito».",
+    "credito_ya_no": "Ya no aparecerá para darle crédito.",
+
+    "caja_titulo": "Cierre de caja",
+    "entrada_titulo": "Entrada de mercancía",
+    "entrada_agregar_piezas": "Agregar existencias",
+    "entrada_agregar_kilos": "Agregar kilos"
+  },
+
+  "giros": {
+    "_nota": "Cada giro puede cambiar cualquier texto de arriba. Para agregar uno nuevo copia un bloque y cámbiale el nombre.",
+    "abarrotes": { "titulo": "Tienda de abarrotes", "textos": {} },
+    "panaderia": { "titulo": "Panadería", "textos": {} },
+    "ferreteria": { "titulo": "Ferretería", "textos": {} },
+    "papeleria": { "titulo": "Papelería", "textos": {} },
+    "farmacia": { "titulo": "Farmacia", "textos": {} },
+    "otro": { "titulo": "Otro tipo de negocio", "textos": {} }
+  }
+}

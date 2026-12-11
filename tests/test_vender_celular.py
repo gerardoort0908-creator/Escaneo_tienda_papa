@@ -33,7 +33,7 @@ def _venta(surtido, id_="venta-celular-001", cocas=2, recibido=5000):
 
 
 def test_el_celular_abre_la_app_sin_llave_pero_los_datos_piden_llave(celular):
-    assert "Tu tienda" in celular.get("/celular").text
+    assert "data-negocio" in celular.get("/celular").text
     assert celular.get("/celular-sw.js").headers["service-worker-allowed"] == "/"
     assert celular.get("/api/celular/productos").status_code == 401
     assert celular.post("/api/celular/ventas", json={"ventas": []}).status_code == 401

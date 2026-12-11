@@ -73,8 +73,10 @@ def desactivar_cliente(bd: BaseDatos, cliente_id: int) -> None:
     with bd.transaccion() as con:
         _fila(con, cliente_id)
         saldo = _saldo(con, cliente_id)
-        if saldo:
+        if saldo > 0:
             raise NoPermitido(f"Todavía debe {dinero.formatear(saldo)}")
+        if saldo < 0:  # pasa si se canceló una venta a crédito que ya había pagado en parte
+            raise NoPermitido(f"Tiene {dinero.formatear(-saldo)} a su favor; úsalo en su siguiente compra")
         con.execute("UPDATE clientes SET activo = 0 WHERE id = ?", (cliente_id,))
 
 
@@ -165,7 +167,7 @@ def cancelar_cargo(bd: BaseDatos, venta_id: int) -> None:
             "SELECT cliente_id, monto FROM fiado_movimientos WHERE venta_id = ? AND tipo = 'cargo'", (venta_id,)
         ).fetchone()
         if cargo is None:
-            raise NoEncontrado("Esa venta no está en los préstamos")
+            raise NoEncontrado("Esa venta no se hizo a crédito")
         if con.execute("SELECT 1 FROM fiado_movimientos WHERE venta_id = ? AND tipo = 'cancelacion'",
                        (venta_id,)).fetchone():
             raise NoPermitido("Ese cargo ya estaba cancelado")
