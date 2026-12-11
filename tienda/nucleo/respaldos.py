@@ -82,9 +82,22 @@ def respaldo_diario(bd: BaseDatos, carpeta: Path, hoy: date | None = None) -> Pa
 
 
 def respaldos_al_dia(bd: BaseDatos, carpeta: Path, hoy: date | None = None) -> None:
-    """Hace los que falten (diario y mensual). Se llama al abrir y una vez al día."""
-    respaldo_diario(bd, carpeta, hoy)
-    respaldo_mensual(bd, carpeta, hoy)
+    """Hace los que falten (diario y mensual). Se llama al abrir y una vez al día.
+    Si el del mes falta y el del día se acaba de hacer, el del mes es una copia de ese
+    archivo (ya revisado): con años de ventas eso ahorra varios segundos."""
+    hoy = hoy or date.today()
+    diario = respaldo_diario(bd, carpeta, hoy)
+    mensual = carpeta / f"tienda-{hoy:%Y-%m}.sqlite"
+    if diario is not None and not mensual.exists():
+        temporal = carpeta / f".{mensual.name}.tmp"
+        try:
+            shutil.copy2(diario, temporal)
+            if copia_sana(temporal):
+                os.replace(temporal, mensual)
+                _log.info("Respaldo guardado: %s (copia del diario)", mensual.name)
+        finally:
+            temporal.unlink(missing_ok=True)
+    respaldo_mensual(bd, carpeta, hoy)  # si la copia no salió, se hace completo
 
 
 def listar(carpeta: Path) -> list[Path]:

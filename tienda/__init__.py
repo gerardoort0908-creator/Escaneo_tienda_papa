@@ -53,10 +53,17 @@ def abrir(carpeta_datos: Path) -> BaseDatos:
             "más reciente y el programa vuelve a funcionar. Si necesitas ayuda, llama a quien instaló el programa.")
     bd = BaseDatos(carpeta_datos / ARCHIVO)
     bd.migrar()
+    # Con años de ventas el respaldo tarda unos segundos (y la copia a la USB o la nube, más):
+    # se hacen aparte para que el programa abra de inmediato. Se puede vender mientras tanto.
+    bd.respaldos_al_abrir = threading.Thread(target=_respaldar, args=(bd, carpeta_datos),
+                                             name="respaldos-al-abrir", daemon=True)
+    bd.respaldos_al_abrir.start()
+    return bd
+
+
+def _respaldar(bd: BaseDatos, carpeta_datos: Path) -> None:
     try:
         respaldos.respaldos_al_dia(bd, carpeta_datos / "respaldos")
     except Exception:  # un respaldo fallido no debe impedir vender; queda en respaldos.log
         pass
-    # La copia a la USB o a la nube puede tardar: se hace aparte para no retrasar la apertura.
-    threading.Thread(target=respaldo_externo.copiar, args=(carpeta_datos,), name="copia-fuera", daemon=True).start()
-    return bd
+    respaldo_externo.copiar(carpeta_datos)

@@ -29,6 +29,7 @@ class BaseDatos:
         )
         self._con.row_factory = sqlite3.Row
         self._candado = threading.RLock()
+        self.respaldos_al_abrir: threading.Thread | None = None  # lo pone tienda.abrir()
         self._nivel = 0
         self._con.execute("PRAGMA foreign_keys = ON")
         if self.ruta != ":memory:":
@@ -79,14 +80,24 @@ class BaseDatos:
             _log.info("Base de datos actualizada a la versión %d", numero)
 
     def respaldar_en(self, destino: Path) -> None:
-        """Copia consistente aunque el programa esté en uso."""
-        with self._candado:
-            copia = sqlite3.connect(str(destino))
-            try:
-                self._con.backup(copia)
-                copia.execute("PRAGMA journal_mode = DELETE")  # un solo archivo, sin -wal ni -shm
-            finally:
-                copia.close()
+        """Copia consistente aunque el programa esté en uso.
+
+        Se lee con una conexión aparte: gracias al modo WAL, mientras se copia (unos
+        segundos con años de ventas) se puede seguir cobrando sin esperar."""
+        copia = sqlite3.connect(str(destino))
+        try:
+            if self.ruta == ":memory:":
+                with self._candado:
+                    self._con.backup(copia)
+            else:
+                origen = sqlite3.connect(self.ruta, timeout=30)
+                try:
+                    origen.backup(copia)  # todo de una vez: una sola foto consistente
+                finally:
+                    origen.close()
+            copia.execute("PRAGMA journal_mode = DELETE")  # un solo archivo, sin -wal ni -shm
+        finally:
+            copia.close()
 
     def cerrar(self) -> None:
         """Al apagar: deja todo en el archivo principal y mejora las consultas para la próxima vez."""

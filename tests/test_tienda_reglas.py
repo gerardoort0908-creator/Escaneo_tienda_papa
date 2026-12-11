@@ -29,6 +29,7 @@ def test_toda_tabla_tiene_dueno(bd):
 
 def test_abrir_prepara_todo(tmp_path):
     bd = tienda.abrir(tmp_path)
+    bd.respaldos_al_abrir.join()  # se hacen aparte para que el programa abra de inmediato
     assert bd.version >= 1
     assert respaldos.listar(tmp_path / "respaldos")
     registro.obtener("ventas").info("hola")
@@ -82,5 +83,6 @@ def test_respaldo_diario_guarda_los_ultimos_30(tmp_path, bd, surtido):
 
 def test_abrir_hace_respaldo_diario(tmp_path):
     bd = tienda.abrir(tmp_path)
+    bd.respaldos_al_abrir.join()
     assert len(respaldos.listar(tmp_path / "respaldos" / "diarios")) == 1
     bd.cerrar()

@@ -31,6 +31,7 @@ def cobro(producto, operacion):
 def tienda_con_respaldos(tmp_path):
     datos = tmp_path / "programa" / "datos"
     bd = tienda.abrir(datos)
+    bd.respaldos_al_abrir.join()
     yield datos, bd
     bd.cerrar()
 

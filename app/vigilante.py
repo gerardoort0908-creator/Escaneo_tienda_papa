@@ -79,7 +79,8 @@ def vigilar(comando: Sequence[str], url: str, avisar: Callable[[str], None], *,
             return codigo
         ahora = reloj()
         reinicios = [t for t in reinicios if ahora - t < VENTANA_S] + [ahora]
-        _log.warning("La tienda se cerró sola (código %s); reinicio %d", codigo, len(reinicios))
+        _log.warning("La tienda %s; reinicio %d", "estaba trabada" if codigo is None else f"se cerró sola (código {codigo})",
+                     len(reinicios))
         if len(reinicios) > MAX_REINICIOS:
             avisar("La tienda se cerró varias veces seguidas y ya no se volverá a abrir sola.\n\n"
                    "Reinicia la computadora. Si vuelve a pasar, llama a quien instaló el programa y "

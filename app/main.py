@@ -156,6 +156,11 @@ def crear_app(config: Configuracion, bd: BaseDatos | None = None) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=ESTATICOS), name="static")
 
+    @app.exception_handler(OverflowError)
+    async def numero_enorme(request: Request, _e: OverflowError):
+        # Un número de venta/producto/cliente más grande de lo que cabe en la base: no existe.
+        return JSONResponse({"detail": "No se encontró."}, status_code=404)
+
     if bd is not None and bd.ruta != ":memory:":
         carpeta_datos = Path(bd.ruta).parent
     else:  # pruebas o solo escáner: nada se guarda junto al programa
